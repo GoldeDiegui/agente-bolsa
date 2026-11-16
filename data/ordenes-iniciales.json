@@ -1,0 +1,15 @@
+{
+ "id": "2026-12-05T16:47:00.696Z",
+ "t": 1796489220696,
+ "orders": [
+  {
+   "symbol": "AAPL",
+   "shares": 3
+  },
+  {
+   "symbol": "SAN.MC",
+   "pct": 1
+  }
+ ],
+ "lanes": true
+}
