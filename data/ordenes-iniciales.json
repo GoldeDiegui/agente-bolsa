@@ -1,0 +1,19 @@
+{
+ "id": "2027-01-02T12:52:05.488Z",
+ "t": 1798894325488,
+ "orders": [
+  {
+   "symbol": "NVDA",
+   "pct": 5
+  },
+  {
+   "symbol": "GOOGL",
+   "pct": 5
+  },
+  {
+   "symbol": "REP.MC",
+   "pct": 5
+  }
+ ],
+ "lanes": true
+}
