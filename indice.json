@@ -1,0 +1,183 @@
+{
+ "updatedAt": 1797031081920,
+ "daily": [
+  {
+   "date": "2026-11-25",
+   "t": 1795644747979,
+   "cash": 23173.66,
+   "orders": 57,
+   "positions": 14,
+   "journal": 27,
+   "equity": 93504.08,
+   "bytes": 82263,
+   "copyBytes": 23525
+  },
+  {
+   "date": "2026-11-26",
+   "t": 1795647627444,
+   "cash": 23173.66,
+   "orders": 57,
+   "positions": 14,
+   "journal": 27,
+   "equity": 93504.08,
+   "bytes": 82284,
+   "copyBytes": 23538
+  },
+  {
+   "date": "2026-11-27",
+   "t": 1795734273282,
+   "cash": 23173.66,
+   "orders": 57,
+   "positions": 14,
+   "journal": 27,
+   "equity": 93579.67,
+   "bytes": 85527,
+   "copyBytes": 23873
+  },
+  {
+   "date": "2026-11-28",
+   "t": 1795906345097,
+   "cash": 23657.02,
+   "orders": 59,
+   "positions": 14,
+   "journal": 28,
+   "equity": 94442.48,
+   "bytes": 90675,
+   "copyBytes": 25983
+  },
+  {
+   "date": "2026-11-29",
+   "t": 1795992909717,
+   "cash": 23657.02,
+   "orders": 59,
+   "positions": 14,
+   "journal": 28,
+   "equity": 94442.48,
+   "bytes": 90675,
+   "copyBytes": 26173
+  },
+  {
+   "date": "2026-12-01",
+   "t": 1796080792545,
+   "cash": 23716.32,
+   "orders": 68,
+   "positions": 16,
+   "journal": 32,
+   "equity": 94812.7,
+   "bytes": 138234,
+   "copyBytes": 52618
+  },
+  {
+   "date": "2026-12-02",
+   "t": 1796169142103,
+   "cash": 19238.15,
+   "orders": 69,
+   "positions": 17,
+   "journal": 33,
+   "equity": 96582.91,
+   "bytes": 141121,
+   "copyBytes": 63013
+  },
+  {
+   "date": "2026-12-03",
+   "t": 1796256163944,
+   "cash": 20273.02,
+   "orders": 71,
+   "positions": 17,
+   "journal": 34,
+   "equity": 97121.49,
+   "bytes": 146321,
+   "copyBytes": 72828
+  },
+  {
+   "date": "2026-12-04",
+   "t": 1796342043710,
+   "cash": 20024.57,
+   "orders": 75,
+   "positions": 18,
+   "journal": 35,
+   "equity": 97426.49,
+   "bytes": 150572,
+   "copyBytes": 75924
+  },
+  {
+   "date": "2026-12-05",
+   "t": 1796511184792,
+   "cash": 100000,
+   "orders": 0,
+   "positions": 0,
+   "journal": 0,
+   "equity": 100000,
+   "bytes": 193,
+   "copyBytes": 20415
+  },
+  {
+   "date": "2026-12-06",
+   "t": 1796597672103,
+   "cash": 100000,
+   "orders": 0,
+   "positions": 0,
+   "journal": 0,
+   "equity": 100000,
+   "bytes": 193,
+   "copyBytes": 20415
+  },
+  {
+   "date": "2026-12-08",
+   "t": 1796685323833,
+   "cash": 23914.33,
+   "orders": 13,
+   "positions": 8,
+   "journal": 8,
+   "equity": 99484.5,
+   "bytes": 31321,
+   "copyBytes": 59469
+  },
+  {
+   "date": "2026-12-09",
+   "t": 1796771274258,
+   "cash": 24921.59,
+   "orders": 16,
+   "positions": 7,
+   "journal": 9,
+   "equity": 99375.46,
+   "bytes": 42624,
+   "copyBytes": 69874
+  },
+  {
+   "date": "2026-12-10",
+   "t": 1796858240941,
+   "cash": 21684.49,
+   "orders": 83,
+   "positions": 18,
+   "journal": 35,
+   "equity": 95479.28,
+   "bytes": 158185,
+   "copyBytes": 99969
+  },
+  {
+   "date": "2026-12-11",
+   "t": 1796945557578,
+   "cash": 21684.49,
+   "orders": 83,
+   "positions": 18,
+   "journal": 35,
+   "equity": 93390.5,
+   "bytes": 158978,
+   "copyBytes": 105326
+  },
+  {
+   "date": "2026-12-12",
+   "t": 1797031081920,
+   "cash": 22919.83,
+   "orders": 86,
+   "positions": 19,
+   "journal": 37,
+   "equity": 91312.58,
+   "bytes": 167313,
+   "copyBytes": 117604
+  }
+ ],
+ "weekly": [],
+ "warnings": []
+}
