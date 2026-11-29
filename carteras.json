@@ -6,9 +6,18 @@
       "nombre": "Prudente",
       "descripcion": "Compras más pequeñas, más efectivo y stops más ajustados",
       "mandato": {
-        "compras": { "entryPct": 5 },
-        "efectivo": { "floorPct": 25 },
-        "riesgo": { "stopMaxPct": 10, "maxPositionPct": 20, "overweightPct": 18, "targetWeightPct": 14 }
+        "compras": {
+          "entryPct": 5
+        },
+        "efectivo": {
+          "floorPct": 25
+        },
+        "riesgo": {
+          "stopMaxPct": 10,
+          "maxPositionPct": 20,
+          "overweightPct": 18,
+          "targetWeightPct": 14
+        }
       }
     },
     {
@@ -16,9 +25,19 @@
       "nombre": "Agresiva",
       "descripcion": "Compras grandes, poco efectivo y stops más amplios",
       "mandato": {
-        "compras": { "entryPct": 12, "maxPerReview": 4 },
-        "efectivo": { "floorPct": 8, "floorCautionPct": 12, "floorBearPct": 15 },
-        "riesgo": { "stopMaxPct": 20, "takeProfitMinPct": 25 }
+        "compras": {
+          "entryPct": 12,
+          "maxPerReview": 4
+        },
+        "efectivo": {
+          "floorPct": 8,
+          "floorCautionPct": 12,
+          "floorBearPct": 15
+        },
+        "riesgo": {
+          "stopMaxPct": 20,
+          "takeProfitMinPct": 25
+        }
       }
     },
     {
@@ -26,7 +45,21 @@
       "nombre": "Calidad y crecimiento",
       "descripcion": "Mismo riesgo que la principal, pero puntúa más la calidad y el crecimiento que la valoración",
       "mandato": {
-        "pesos": { "valuation": 15, "growth": 30, "quality": 28 }
+        "pesos": {
+          "valuation": 15,
+          "growth": 30,
+          "quality": 28
+        }
+      }
+    },
+    {
+      "id": "sin-calib",
+      "nombre": "Sin calibración",
+      "descripcion": "Idéntica a la principal pero sin los ajustes del estudio histórico: sirve para medir si la calibración aporta",
+      "mandato": {
+        "calibracion": {
+          "usar": false
+        }
       }
     }
   ]

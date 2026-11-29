@@ -83,6 +83,9 @@ export const SCHEMA = [
   N('rotacion.maxPerDay', 2, 0, 20, 'Rotaciones máximas en 24 h (0 = desactivada)'),
   N('rotacion.sectorMaxPct', 35, 10, 100, 'La rotación no deja un sector por encima de este %'),
   // análisis
+  // calibración histórica
+  B('calibracion.usar', true, 'Usa los ajustes que salen del estudio histórico de ~10 años (calibracion.json, mensual). false = parámetros fijos del mandato'),
+  N('calibracion.maxAntiguedadDias', 75, 7, 365, 'Si la calibración tiene más días que esto, se ignora'),
   N('analisis.minCoverage', 0.35, 0, 1, 'Fracción del universo analizada antes de comprar o vender por tesis'),
   B('analisis.allowMomentumOnly', false, 'Sin datos fundamentales, permite comprar solo por tendencia'),
   // pesos del modelo de puntuación (se normalizan para sumar 100 %)

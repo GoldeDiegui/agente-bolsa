@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { UNIVERSE } from './market.js';
 import { stressInfo } from './macro.js';
 import { M } from './mandato.js';
+import { stopAtrMultFor, noiseFloorFor } from './evidencia.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FILE = process.env.VOL_FILE
@@ -120,7 +121,9 @@ export const getVol = (symbol) => { const e = cache.vol[symbol]; return e?.atrPc
 export function stopFor(symbol) {
   const v = getVol(symbol);
   const R = M.riesgo;
-  const pct = v ? Math.min(R.stopMaxPct, Math.max(R.stopMinPct, R.stopAtrMult * v.atrPct)) : R.baseStopPct;
+  let pct = v ? Math.min(R.stopMaxPct, Math.max(R.stopMinPct, stopAtrMultFor(symbol) * v.atrPct)) : R.baseStopPct;
+  const nf = v ? noiseFloorFor(symbol) : null; // calibración: el stop no baja del ruido normal del propio valor
+  if (nf != null && nf > pct) pct = Math.min(R.stopMaxPct, nf);
   return { stopPct: -+pct.toFixed(1), atrPct: v?.atrPct ?? null };
 }
 // Toma de beneficios: el doble del riesgo asumido (mínimo el 15 %)

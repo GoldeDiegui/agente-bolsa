@@ -74,6 +74,7 @@
     "maxPerDay": 2,
     "sectorMaxPct": 35
   },
+  "calibracion": { "usar": true, "maxAntiguedadDias": 75 },
   "analisis": {
     "minCoverage": 0.35,
     "allowMomentumOnly": false

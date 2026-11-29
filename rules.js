@@ -7,7 +7,9 @@ import { openMarkets, ENFORCE } from './hours.js';
 import { analyze, analysisText, rank, analysisCoverage, thesisLine, worstLine } from './analysis.js';
 import { fundamentalsStats, hasFinnhub } from './fundamentals.js';
 import { stressInfo } from './macro.js';
-import { stopFor, takeProfitFor, sizeFactor, regimeGate, regimeText, regimeFor, cashFloorPct, bearMinScore } from './volatility.js';
+import { stopFor, takeProfitFor, sizeFactor, regimeGate, regimeText, regimeFor, cashFloorPct, bearMinScore, getVol } from './volatility.js';
+import { getTech } from './technicals.js';
+import { extensionBlock } from './evidencia.js';
 import { M, allowedByMandate } from './mandato.js';
 
 const BY = 'agente (reglas)';
@@ -47,6 +49,12 @@ export function autonomousReview() {
   const CASH_FLOOR_PCT = cashFloorPct(); // según el régimen del S&P 500
   let mandateBlocked = ''; // por qué el mandato frenó alguna compra
   let regimeBlocked = 0; // candidatas descartadas por el filtro de mercado
+  const extBlocked = new Set(); // candidatas descartadas por estar muy extendidas (calibración histórica)
+  const tooExtended = (q) => {
+    const r = extensionBlock({ market: q.market, price: q.priceNative ?? q.price, sma50: getTech(q.symbol)?.sma50, atrPct: getVol(q.symbol)?.atrPct });
+    if (r.blocked) extBlocked.add(q.symbol);
+    return r.blocked;
+  };
   const actions = [];
   const sold = new Set();
   let suspectSkips = [];
@@ -117,7 +125,7 @@ export function autonomousReview() {
 
   const FRESH_MS = 20 * 60 * 1000; // solo valores con precio reciente
   const candidates = !canBuy ? [] : getAllQuotes()
-    .filter((q) => q.symbol !== 'SPY' && q.price != null && Date.now() - q.ts < FRESH_MS && (held[q.symbol] ?? 0) < M.compras.maxExistingWeightPct && allowedByMandate(q).ok && canTrade(q.symbol))
+    .filter((q) => q.symbol !== 'SPY' && q.price != null && Date.now() - q.ts < FRESH_MS && (held[q.symbol] ?? 0) < M.compras.maxExistingWeightPct && allowedByMandate(q).ok && canTrade(q.symbol) && !tooExtended(q))
     .filter((q) => q.changePct < M.compras.maxDayRisePct && q.changePct > -M.compras.maxDayFallPct) // ni persigue saltos bruscos ni compra caídas fuertes del día
     .map((q) => {
       const a = analyze(q.symbol);
@@ -166,7 +174,7 @@ export function autonomousReview() {
       .filter(({ a }) => a && a.score != null && a.confidence >= MIN_CONFIDENCE())
       .sort((x, y) => x.a.score - y.a.score);
     const rotCands = getAllQuotes()
-      .filter((q) => q.symbol !== 'SPY' && q.price != null && Date.now() - q.ts < FRESH_MS && !held[q.symbol] && allowedByMandate(q).ok && canTrade(q.symbol) && q.changePct < M.compras.maxDayRisePct && q.changePct > -M.compras.maxDayFallPct)
+      .filter((q) => q.symbol !== 'SPY' && q.price != null && Date.now() - q.ts < FRESH_MS && !held[q.symbol] && allowedByMandate(q).ok && canTrade(q.symbol) && !tooExtended(q) && q.changePct < M.compras.maxDayRisePct && q.changePct > -M.compras.maxDayFallPct)
       .map((q) => ({ q, a: analyze(q.symbol) }))
       .filter(({ a }) => a && a.verdict === 'Atractiva' && !a.eventRisk && a.confidence >= MIN_CONFIDENCE())
       .filter(({ q, a }) => { const ok = regimeGate(q.market, a.score).ok; if (!ok) regimeBlocked++; return ok; })
@@ -227,7 +235,8 @@ export function autonomousReview() {
   const regimeNote = (rg && rg.state !== 'alcista') || stressed
     ? ` Filtro de mercado: ${[rg && rg.state !== 'alcista' ? regimeText('S&P 500') : null, stressed ? st.text : null].filter(Boolean).join('; ')}; ${rg?.state === 'bajista' ? `solo compro con tesis de ${bearMinScore()}+/100 y a medio tamaño` : 'compro con tamaño reducido'}, colchón de efectivo del ${CASH_FLOOR_PCT} %.${regimeBlocked ? ` ${regimeBlocked} candidata(s) descartada(s) por el filtro.` : ''}`
     : '';
-  return `${head}${regimeNote} Patrimonio ${usd(s.equity)}, efectivo ${usd(s.cash)} (${((s.cash / s.equity) * 100).toFixed(1)}%). Análisis: ${cov.analyzed}/${cov.total} valores.`;
+  const calibNote = extBlocked.size ? ` Calibración histórica: ${extBlocked.size} candidata(s) descartada(s) por estar muy extendidas sobre su media de 50 sesiones (${[...extBlocked].slice(0, 4).join(', ')}).` : '';
+  return `${head}${regimeNote}${calibNote} Patrimonio ${usd(s.equity)}, efectivo ${usd(s.cash)} (${((s.cash / s.equity) * 100).toFixed(1)}%). Análisis: ${cov.analyzed}/${cov.total} valores.`;
 }
 
 // ---------- Chat por palabras clave ----------

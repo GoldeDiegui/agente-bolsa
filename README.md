@@ -262,3 +262,19 @@ Varias carteras virtuales con parámetros distintos compiten sobre **los mismos 
 - **Referencias**: el índice, una cartera equiponderada de todo el universo, y 20 selecciones **al azar** con las reglas del gestor (para ver si el momentum aporta algo o es suerte).
 - **Métricas**: rentabilidad total y anual, volatilidad, Sharpe, caída máxima, tiempo invertido, operaciones, stops y qué % se recuperó más de un 5 % en 20 sesiones, rotación y rentabilidad por año. La web redacta una lectura de los resultados.
 - **Límites**: no se pueden probar los fundamentales (no hay histórico gratuito); universo = valores actuales de cada índice (sesgo de supervivencia, infla los números absolutos de todas las variantes); solo precio (sin dividendos), cada mercado en su moneda; un solo periodo histórico. Sirve para comparar reglas entre sí, no para esperar esas rentabilidades.
+
+## Calibración histórica (el gestor aprende de ~10 años de precios)
+
+`calibrar.js` estudia cada mes ~10 años de precios diarios (Yahoo, gratis) del S&P 500 y del IBEX 35 y decide qué ajustes respalda la evidencia. Lo ejecuta el flujo **Backtest** (día 1 de cada mes o a mano: Actions → Backtest → Run workflow) y escribe `data/calibracion.json` (lo lee el gestor) y `site/calibracion.json` en la rama `estado`. La web muestra la tarjeta **Calibración histórica**.
+
+Qué se mide (rentabilidad a 20 sesiones frente al resto del universo ese día, con datos hasta el día anterior):
+- **Momentum** (quintiles): si funciona de forma significativa y estable, su peso en la puntuación sube (hasta ×1,3); si no demuestra aportar, baja (×0,75 o ×0,5).
+- **Extensión**: valores muy alejados de su media de 50 sesiones (medido en ATR). Si rinden peor de forma fiable, el gestor no los compra.
+- **Stop-loss**: prueba varios múltiplos del ATR y solo cambia el del mandato si uno mejora el Sharpe en las dos mitades del periodo.
+- **Ruido normal**: caída máxima típica de cada valor a 20 sesiones; si los stops saltan a menudo (≥ 40 %) antes de un rebote, el stop de cada valor no baja de su propio ruido.
+
+Reglas anti-sobreajuste: un ajuste solo se aplica si es significativo (t ≥ 2, una observación por fecha y corrigiendo el solapamiento), tiene el mismo signo en las dos mitades del periodo y es material; los valores están acotados; la calibración caduca a los 75 días. Sin evidencia, el gestor se comporta exactamente como antes. En `mandato.json`: `calibracion.usar` (true/false) y `calibracion.maxAntiguedadDias`. Si fijas tu propio `stopAtrMult`, manda el tuyo.
+
+La cartera en paralelo **Sin calibración** (`carteras.json`) es idéntica a la principal pero con `calibracion.usar: false`: la diferencia entre ambas mide si la calibración aporta.
+
+Límites: solo precio (no hay fundamentales históricos gratuitos), universo de valores actuales (sesgo de supervivencia) y un único periodo histórico.

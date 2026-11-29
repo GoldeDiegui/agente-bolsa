@@ -12,6 +12,7 @@ import { refreshMacro, macroSummary } from './macro.js';
 import { dailySummary } from './daily.js';
 import { performanceReport } from './performance.js';
 import { mandateInfo } from './mandato.js';
+import { calibSummary } from './evidencia.js';
 import { journalReport, refreshPostExit, recentClosedSymbols } from './journal.js';
 import { refreshVolatility, refreshRegime } from './volatility.js';
 import { maybeSnapshot, evaluate, summary as scoreSummary } from './scorecard.js';
@@ -98,6 +99,7 @@ app.get('/api/backtest', (_req, res) => { // lo genera backtest.js (node backtes
   fs.existsSync(f) ? res.type('json').send(fs.readFileSync(f)) : res.status(404).json({ error: 'sin backtest' });
 });
 app.get('/api/mandate', (_req, res) => res.json(mandateInfo()));
+app.get('/api/calibration', (_req, res) => res.json(calibSummary()));
 app.get('/api/journal', (_req, res) => res.json(journalReport()));
 app.get('/api/performance', (_req, res) => res.json(performanceReport()));
 app.get('/api/daily', (_req, res) => res.json(dailySummary()));
