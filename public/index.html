@@ -106,6 +106,11 @@
     <div id="lanes"></div>
   </section>
 
+  <section class="card c12" id="calCard" style="display:none">
+    <h2>Calibración histórica <span id="calSub" style="text-transform:none;letter-spacing:0"></span></h2>
+    <div id="cal"></div>
+  </section>
+
   <section class="card c12" id="btCard" style="display:none">
     <h2>Backtest de reglas de precio <span id="btSub" style="text-transform:none;letter-spacing:0"></span></h2>
     <div id="bt"></div>
@@ -384,6 +389,38 @@ function renderBacktest(B) {
   btChart = new Chart($('btCanvas'), { type: 'line', data: { labels, datasets: ds }, options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { labels: { boxWidth: 10, font: { size: 11 } } } }, scales: { x: { ticks: { maxTicksLimit: 8, font: { size: 10 } } }, y: { ticks: { font: { size: 10 }, callback: (v) => v + ' %' } } } } });
 }
 async function loadBacktest() { try { const r = await fetch(STATIC ? stateUrl().replace('state.json', 'backtest.json') : '/api/backtest'); if (!r.ok) throw new Error(); renderBacktest(await r.json()); } catch { $('btCard').style.display = 'none'; } }
+
+
+// ---------- Calibración histórica (qué ajustes respalda el estudio de ~10 años) ----------
+function renderCalib(C) {
+  const card = $('calCard');
+  if (!C || !C.available) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  const nf = (v, d = 1) => v == null ? '–' : Number(v).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const age = C.ageDays != null && isFinite(C.ageDays) ? Math.max(0, Math.round(C.ageDays)) : null;
+  $('calSub').textContent = `· ${C.usable ? 'activa' : 'sin efecto'} · estudio de ${C.years ?? '?'} años, hace ${age ?? '?'} días`;
+  const mk = Object.entries(C.markets ?? {});
+  const warn = C.usable ? '' : `<div style="background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-bottom:8px;font-size:12px">La calibración no se está aplicando: ${esc(C.why ?? '')}. El gestor usa los parámetros del mandato.</div>`;
+  const rowsOf = (m, v) => {
+    const a = v.applied ?? {}, d = v.adjust ?? {}, n = v.notes ?? {};
+    const st = (on, txt) => on ? `<b style="color:var(--up)">${txt}</b>` : `<span style="color:var(--mut)">sin cambio</span>`;
+    return [
+      ['Peso del momentum', st(a.momMult && a.momMult !== 1, '×' + nf(a.momMult, 2)), n.momentum],
+      ['No comprar si está muy extendido', st(a.extMaxAtr != null, '> ' + nf(a.extMaxAtr, 1) + ' ATR sobre su media de 50'), n.extension],
+      ['Múltiplo del stop (ATR)', st(a.stopAtrMult != null, '× ' + nf(a.stopAtrMult, 1)), n.stop],
+      ['Suelo de «ruido normal» en el stop', st(a.noiseFloor, 'activo'), n.noise],
+    ].map(([t, s2, why]) => `<tr><td style="white-space:nowrap;padding-right:12px"><b>${t}</b></td><td style="white-space:nowrap;padding-right:12px">${s2}</td><td style="color:var(--mut);font-size:12px">${esc(why ?? '')}</td></tr>`).join('');
+  };
+  const evTable = (title, rows, label) => `<div style="min-width:260px"><div style="font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px">${title}</div><table style="font-size:12px;width:100%"><tbody>${(rows ?? []).map(r => { const good = r.t >= 2, bad = r.t <= -2; return `<tr><td>${esc(r.label)}</td><td class="r ${r.excess >= 0 ? 'up' : 'down'}" title="Rentabilidad a 20 sesiones frente al resto del universo">${r.excess > 0 ? '+' : ''}${nf(r.excess, 2)} pp</td><td class="r" style="color:var(--mut)" title="Significación (|t| ≥ 2 = fiable)">t ${nf(r.t, 1)}${good || bad ? ' ●' : ''}</td></tr>`; }).join('')}</tbody></table></div>`;
+  $('cal').innerHTML = warn +
+    `<div style="color:var(--mut);font-size:12px;margin-bottom:8px"><b>Qué es:</b> una vez al mes se estudian ${C.years ?? 10} años de precios de todos los valores y se comprueba qué rinde de verdad. El gestor solo cambia un parámetro si el efecto es significativo, material y se repite en las dos mitades del periodo; si no, usa el valor del mandato.</div>` +
+    `<details style="margin-bottom:10px;font-size:12px;color:var(--mut)"><summary style="cursor:pointer">Límites del estudio</summary><ul style="margin:6px 0 0 18px;padding:0">${(C.caveats ?? []).map(c => `<li>${esc(c)}</li>`).join('')}</ul></details>` +
+    mk.map(([m, v]) => v.error ? `<p style="font-size:12px"><b>${esc(m)}:</b> ${esc(v.error)}</p>` :
+      `<div style="margin-bottom:14px"><h3 style="margin:6px 0">${esc(m)} <span style="font-weight:400;font-size:12px;color:var(--mut)">${esc(v.from ?? '')} → ${esc(v.to ?? '')} · ${v.symbols ?? '?'} valores</span></h3>` +
+      `<div style="overflow-x:auto"><table style="font-size:13px"><tbody>${rowsOf(m, v)}</tbody></table></div>` +
+      `<div style="display:flex;flex-wrap:wrap;gap:18px;margin-top:8px">${evTable('Momentum (quintiles)', v.evidence?.mom)}${evTable('Extensión sobre la media de 50', v.evidence?.ext)}${evTable('Distancia al máximo de 52 semanas', v.evidence?.high)}</div></div>`).join('');
+}
+async function loadCalib() { try { const r = await fetch('/api/calibration'); if (!r.ok) throw new Error(); renderCalib(await r.json()); } catch { $('calCard').style.display = 'none'; } }
 
 
 // ---------- Carteras en paralelo ----------
@@ -796,7 +833,7 @@ async function loadStatic() {
     eqChart.data.labels = []; eqChart.data.datasets.forEach(d => d.data = []);
     s.curve.forEach(addPoint); eqChart.update();
     renderPortfolio(s.portfolio); renderRisk(s.risk, s.portfolio); renderMarket(s.quotes, s.market);
-    renderOrders(s.orders, s.events); renderPending(s.pending); renderAgentLog(s.agentLog); renderCoverage(s.analysis); loadOpps(); renderScore(s.scorecard); renderBanner(s); renderDaily(s.daily); renderMacro(s.macro); renderPerf(s.performance); renderJournal(s.journal); renderMandate(s.mandate); loadLanes(); if (!BT) loadBacktest();
+    renderOrders(s.orders, s.events); renderPending(s.pending); renderAgentLog(s.agentLog); renderCoverage(s.analysis); loadOpps(); renderScore(s.scorecard); renderBanner(s); renderDaily(s.daily); renderMacro(s.macro); renderPerf(s.performance); renderJournal(s.journal); renderMandate(s.mandate); renderCalib(s.calibration); loadLanes(); if (!BT) loadBacktest();
     $('live').textContent = '● publicado ' + ago(s.updatedAt); $('live').className = (Date.now() - s.updatedAt < 3 * 3600e3 ? 'up' : 'down');
   };
   await refresh();
@@ -809,7 +846,7 @@ async function load() {
   initCharts();
   s.curve.forEach(addPoint); eqChart.update();
   renderPortfolio(s.portfolio); renderRisk(s.risk, s.portfolio); renderMarket(s.quotes, s.market);
-  renderOrders(s.orders, s.events); renderPending(s.pending); renderAgentLog(s.agentLog); renderCoverage(s.analysis); loadOpps(); setInterval(loadOpps, 30000); loadDaily(); setInterval(loadDaily, 60000); loadPerf(); setInterval(loadPerf, 120000); loadJournal(); setInterval(loadJournal, 60000); loadMandate(); loadBacktest(); loadMacro(); setInterval(loadMacro, 120000); loadScore(); setInterval(loadScore, 600000);
+  renderOrders(s.orders, s.events); renderPending(s.pending); renderAgentLog(s.agentLog); renderCoverage(s.analysis); loadOpps(); setInterval(loadOpps, 30000); loadDaily(); setInterval(loadDaily, 60000); loadPerf(); setInterval(loadPerf, 120000); loadJournal(); setInterval(loadJournal, 60000); loadMandate(); loadBacktest(); loadCalib(); setInterval(loadCalib, 600000); loadMacro(); setInterval(loadMacro, 120000); loadScore(); setInterval(loadScore, 600000);
   if (s.agentMode === 'reglas') addMsg('Modo gratuito: soy un gestor basado en reglas (stop-loss -8%, toma de beneficios +15%, máx. 25% por valor, 15% de efectivo mínimo). Decido con análisis fundamental (valoración frente al sector, crecimiento, calidad, analistas, resultados y noticias). Prueba "oportunidades", "analiza apple", "¿está cara nvidia?", "por qué compraste X", "revisa la cartera" o "estado de los datos". Revisión automática cada 5 minutos.', 'a');
 
   const es = new EventSource('/api/stream');
