@@ -1,5 +1,6 @@
-# Backtest de las reglas basadas en precio (stop por volatilidad, filtros de tendencia y de mercado, momentum...) sobre ~5 años de histórico.
-# Se ejecuta el día 1 de cada mes y a mano (Actions → Backtest → Run workflow). El resultado va a la rama "estado" (site/backtest.json) y la web lo muestra.
+# Backtest de las reglas basadas en precio (~5 años) y calibración histórica del gestor (~10 años).
+# Se ejecuta el día 1 de cada mes y a mano (Actions → Backtest → Run workflow). Los resultados van a la rama "estado":
+#   site/backtest.json (la web lo muestra) y data/calibracion.json + site/calibracion.json (el gestor lee los ajustes que respalda la evidencia).
 name: Backtest
 
 on:
@@ -18,7 +19,7 @@ concurrency:
 jobs:
   backtest:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,6 +47,15 @@ jobs:
           NO_SIMULATION: '1'
         run: node backtest.js --out "$SITE_DIR/backtest.json"
 
+      - name: Calibrar el gestor con el histórico
+        id: cal
+        continue-on-error: true
+        env:
+          DATA_FILE: ${{ github.workspace }}/estado/data/state.json
+          SITE_DIR: ${{ github.workspace }}/estado/site
+          NO_SIMULATION: '1'
+        run: node calibrar.js --years 10
+
       - name: Guardar el resultado
         working-directory: estado
         run: |
@@ -56,3 +66,9 @@ jobs:
           MSG="Backtest $(date -u +'%Y-%m-%d %H:%M') UTC"
           if git rev-parse --verify HEAD >/dev/null 2>&1; then git commit --quiet --amend -m "$MSG"; else git commit --quiet -m "$MSG"; fi
           git push --quiet --force origin HEAD:estado
+
+      - name: Avisar si la calibración falló
+        if: steps.cal.outcome == 'failure'
+        run: |
+          echo "::error::La calibración no se pudo completar (el backtest sí se guardó). El gestor sigue con los parámetros del mandato."
+          exit 1
