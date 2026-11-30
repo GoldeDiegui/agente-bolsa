@@ -121,6 +121,11 @@
     <div id="perf"></div>
   </section>
 
+  <section class="card c12" id="thCard" style="display:none">
+    <h2>Tesis del agente <span id="thSub" style="text-transform:none;letter-spacing:0"></span></h2>
+    <div id="th"></div>
+  </section>
+
   <section class="card c12" id="jrnCard" style="display:none">
     <h2>Diario de operaciones <span id="jrnSub" style="text-transform:none;letter-spacing:0"></span></h2>
     <div id="jrn"></div>
@@ -391,6 +396,62 @@ function renderBacktest(B) {
 async function loadBacktest() { try { const r = await fetch(STATIC ? stateUrl().replace('state.json', 'backtest.json') : '/api/backtest'); if (!r.ok) throw new Error(); renderBacktest(await r.json()); } catch { $('btCard').style.display = 'none'; } }
 
 
+// ---------- Tesis del agente: qué esperaba, qué indicadores, riesgos, resultado y si fue habilidad o suerte ----------
+let thTab = 'open';
+function renderThesis(T) {
+  const card = $('thCard');
+  if (!T || !(T.open?.length || T.closed?.length)) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  const nf = (v, d = 1) => v == null ? '–' : Number(v).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const sp = (v, d = 1) => v == null ? '–' : (v > 0 ? '+' : '') + nf(v, d) + ' %';
+  const cl = (v) => v == null ? '' : v >= 0 ? 'up' : 'down';
+  const chip = (txt, color) => `<span style="display:inline-block;padding:1px 8px;border-radius:99px;border:1px solid ${color};color:${color};font-size:11px;white-space:nowrap">${esc(txt)}</span>`;
+  const L = T.learning ?? {}, sk = L.skill ?? {};
+  $('thSub').textContent = `· ${T.open.length} abiertas · ${T.closed.length} cerradas`;
+  const catColor = { 'Acierto con buen proceso': 'var(--up)', 'Posible suerte': '#f5a524', 'Mala suerte o riesgo asumido': '#4da3ff', 'Error de proceso': 'var(--down)' };
+  const matrix = Object.entries(L.matrix ?? {}).map(([k, v]) => `${chip(k, catColor[k] ?? 'var(--mut)')} <b>${v}</b>`).join(' &nbsp; ');
+  const vcol = { 'funciona': 'var(--up)', 'no funciona': 'var(--down)', 'neutral': 'var(--mut)', 'pocos datos': 'var(--mut)' };
+  const crit = (L.criteria ?? []).slice(0, 14);
+  const summary =
+    `<div style="background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:13px">` +
+    `<div><b>¿Habilidad o suerte?</b> ${esc(sk.text ?? '')}</div>` +
+    (matrix ? `<div style="margin-top:6px;font-size:12px">${matrix}</div>` : '') +
+    ((L.exitStats?.n ?? 0) ? `<div style="margin-top:6px;font-size:12px;color:var(--mut)">Ventas juzgadas: ${L.exitStats.acertadas} acertadas y ${L.exitStats.prematuras} prematuras de ${L.exitStats.n}.${(L.antic?.n ?? 0) ? ` Problemas anticipados al comprar: ${L.antic.anticipados} de ${L.antic.n}.` : ''}</div>` : '') +
+    ((L.attention?.works?.length || L.attention?.fails?.length) ? `<div style="margin-top:6px;font-size:12px">${(L.attention.works ?? []).map(x => `<div>✔ <span style="color:var(--up)">Funciona:</span> ${esc(x)}</div>`).join('')}${(L.attention.fails ?? []).map(x => `<div>✖ <span style="color:var(--down)">Prestar atención:</span> ${esc(x)}</div>`).join('')}</div>` : '') +
+    `</div>` +
+    (crit.length ? `<details style="margin-bottom:10px;font-size:12px"><summary style="cursor:pointer;color:var(--mut)">Qué criterios funcionan (alfa medio por criterio de compra; hacen falta ${L.minN ?? 8}+ operaciones para opinar)</summary><div style="overflow-x:auto"><table style="font-size:12px;margin-top:6px"><thead><tr><th>Criterio</th><th class="r">Operaciones</th><th class="r">Alfa medio</th><th class="r">Aciertos</th><th class="r">t</th><th>Lectura</th></tr></thead><tbody>${crit.map(c => `<tr><td>${esc(c.tag)}</td><td class="r">${c.n}</td><td class="r ${cl(c.meanAlpha)}">${sp(c.meanAlpha)}</td><td class="r">${c.hitPct ?? '–'} %</td><td class="r">${nf(c.t)}</td><td>${chip(c.verdict, vcol[c.verdict] ?? 'var(--mut)')}</td></tr>`).join('')}</tbody></table></div></details>` : '');
+  const hz = T.horizons ?? [{ h: '1m', days: 30 }, { h: '3m', days: 91 }, { h: '6m', days: 182 }, { h: '12m', days: 365 }];
+  const hLabel = { '1m': '1 mes', '3m': '3 meses', '6m': '6 meses', '12m': '12 meses' };
+  const sec = (title, body) => `<div style="background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:230px;flex:1 1 260px"><div style="font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px">${title}</div><div style="font-size:12px;line-height:1.5">${body}</div></div>`;
+  const one = (t) => {
+    const x = t.thesis, e = x.evalu ?? {}, ex = x.expect ?? {}, v = x.valuation ?? {}, open = t.status === 'open';
+    const age = (Date.now() - t.openT) / 86400e3;
+    const cps = hz.map(({ h, days }) => { const c = x.checkpoints?.[h]; return `<tr><td>${hLabel[h]}</td>` + (c ? `<td class="r ${cl(c.retPct)}">${sp(c.retPct)}</td><td class="r ${cl(c.spPct)}">${sp(c.spPct)}</td><td class="r ${cl(c.alphaBetaPct)}" title="Alfa ajustado por beta (z = ${nf(c.z)})"><b>${sp(c.alphaBetaPct)}</b></td>` : `<td class="r" colspan="3" style="color:var(--mut)">${age >= days ? 'esperando datos' : `faltan ${Math.ceil(days - age)} días`}</td>`) + `</tr>${c?.afterExit ? '' : ''}`; }).join('');
+    const risks = (x.risks ?? []).length ? `<ul style="margin:0 0 0 16px;padding:0">${x.risks.map(r => `<li><b>${esc(r.cat)}</b>: ${esc(r.text)}</li>`).join('')}</ul>` : '<span style="color:var(--mut)">No identificó riesgos relevantes al comprar</span>';
+    const NM = { valuation: 'valoración', growth: 'crecimiento', quality: 'calidad', analysts: 'analistas', earnings: 'resultados', revisions: 'revisiones', sentiment: 'noticias', momentum: 'momentum', insiders: 'directivos', shorts: 'posición corta' };
+    const ind = Object.entries(x.indicators ?? {}).map(([k, v]) => `${NM[k] ?? esc(k)} ${v}`).join(' · ');
+    const risk = e.risk ? chip(e.risk === 'excesivo' ? 'riesgo excesivo' : e.risk === 'alto' ? 'riesgo alto' : 'riesgo previsto', e.risk === 'excesivo' ? 'var(--down)' : e.risk === 'alto' ? '#f5a524' : 'var(--up)') : '';
+    const j = e.exitJudgement;
+    const head = `<summary style="cursor:pointer;padding:4px 0"><b>${esc(t.symbol)}</b> <span style="color:var(--mut)">${esc(t.name ?? '')}</span> · ${open ? 'abierta' : 'cerrada'} · <span class="${cl(e.retPct ?? t.retPct)}">${sp(e.retPct ?? t.retPct)}</span> · alfa <span class="${cl(e.alphaBetaPct)}">${sp(e.alphaBetaPct)}</span> ${e.category ? chip(e.category, catColor[e.category] ?? 'var(--mut)') : ''}${e.noise ? ' <span style="color:var(--mut);font-size:11px">dentro del ruido</span>' : ''}${open && x.health ? ' ' + chip('tesis ' + x.health.status, x.health.status === 'intacta' ? 'var(--up)' : x.health.status === 'rota' ? 'var(--down)' : '#f5a524') : ''}${x.partial ? ' <span style="color:var(--mut);font-size:11px">(tesis parcial)</span>' : ''}</summary>`;
+    return `<details style="border-top:1px solid var(--line);padding:4px 0">${head}<div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 6px">` +
+      sec('1 · Tesis inicial (qué esperaba)', `${esc(x.claim)}<br><span style="color:var(--mut)">Horizonte ~${Math.round((ex.horizonDays ?? 182) / 30)} meses · objetivo ${ex.targetPct != null ? '+' + nf(ex.targetPct) + ' %' : '–'} · riesgo máximo ${ex.stopPct != null ? nf(ex.stopPct) + ' %' : '–'} · comprado a ${nf(t.entryPrice, 2)}</span>`) +
+      sec('2 · Indicadores utilizados', `${(x.drivers ?? []).map(d => chip(`${d.name} ${d.score}`, 'var(--acc)')).join(' ') || '<span style="color:var(--mut)">sin detalle</span>'}${(x.signals ?? []).length ? `<ul style="margin:6px 0 0 16px;padding:0">${x.signals.map(s2 => `<li>${esc(s2)}</li>`).join('')}</ul>` : ''}<div style="color:var(--mut);margin-top:4px">${ind}</div>`) +
+      sec('3 · Valoración estimada', `${chip(v.assess === 'sin dato' ? 'sin dato' : 'compró ' + v.assess, v.assess === 'barata' ? 'var(--up)' : v.assess === 'exigente' ? 'var(--down)' : 'var(--mut)')} puntuación ${v.score ?? '–'}/100<br><span style="color:var(--mut)">PER ${nf(v.pe)} · PEG ${nf(v.peg, 2)} · EV/EBITDA ${nf(v.evEbitda)} · P/V ${nf(v.ps)}</span>`) +
+      sec('4 · Riesgos identificados', risks + (x.exit?.problem && x.exit.anticipated != null ? `<div style="margin-top:4px">${x.exit.anticipated ? '✔ El problema final (' + esc(x.exit.problem) + ') estaba identificado.' : '✖ El problema final (' + esc(x.exit.problem) + ') no estaba identificado.'}</div>` : '')) +
+      sec('5 · Rentabilidad a 1, 3, 6 y 12 meses', `<table style="width:100%"><thead><tr><th></th><th class="r">Valor</th><th class="r">S&P 500</th><th class="r">Alfa</th></tr></thead><tbody>${cps}</tbody></table><div style="color:var(--mut);margin-top:2px">Alfa = rentabilidad − beta × índice de su mercado${x.beta != null ? ` (beta ${nf(x.beta, 2)})` : ''}. ${t.status === 'closed' ? 'Los hitos posteriores a la venta miden si comprar fue buena decisión.' : ''}</div>`) +
+      sec('6 · Evolución frente al S&P 500', e.state && e.state !== 'pendiente' ? `Valor <b class="${cl(e.retPct)}">${sp(e.retPct)}</b> · S&P 500 <b class="${cl(e.spPct)}">${sp(e.spPct)}</b> · índice de su mercado ${sp(e.refPct)}<br>Alfa bruto <b class="${cl(e.alphaPct)}">${sp(e.alphaPct)}</b> · ajustado por beta <b class="${cl(e.alphaBetaPct)}">${sp(e.alphaBetaPct)}</b> (z = ${nf(e.z)})<br><span style="color:var(--mut)">${e.noise ? 'Diferencia dentro del ruido normal de este valor: no se puede atribuir a habilidad.' : e.z != null ? `Fuera del ruido normal (|z| ≥ 1): ${e.z > 0 ? 'probable ventaja real' : 'probable error de criterio'}.` : 'Sin datos de volatilidad para medir el ruido.'}</span>` : '<span style="color:var(--mut)">Aún no han pasado 5 días: sin evaluar.</span>') +
+      sec('7 · Máxima caída', e.maePct != null || e.mddPct != null ? `Caída máxima desde su pico <b class="down">${sp(e.mddPct)}</b> · peor momento frente a la compra <b class="down">${sp(e.maePct)}</b><br>Límite previsto ${ex.stopPct != null ? nf(ex.stopPct) + ' %' : '–'} ${risk}` : '<span style="color:var(--mut)">Sin datos</span>') +
+      sec(open ? '8 · Motivo de venta (aún abierta)' : '8 · Motivo de venta', open ? (x.health ? `Salud de la tesis: <b>${esc(x.health.status)}</b>${(x.health.notes ?? []).length ? `<ul style="margin:4px 0 0 16px;padding:0">${x.health.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ' · sin señales de deterioro'}` : 'Sin revisar todavía') : `${esc(x.exit?.text ?? '')}${j ? `<div style="margin-top:4px">${chip('salida ' + j.verdict.toLowerCase(), j.verdict === 'Acertada' ? 'var(--up)' : j.verdict === 'Prematura' ? 'var(--down)' : 'var(--mut)')} <span style="color:var(--mut)">${esc(j.basis)}</span></div>` : ''}`) +
+      sec('9 · ¿Suerte o habilidad?', e.checks ? `${e.category ? chip(e.category, catColor[e.category] ?? 'var(--mut)') : ''} proceso ${e.processPct ?? '–'} %<ul style="margin:4px 0 0 16px;padding:0;list-style:none">${e.checks.map(c => `<li>${c.ok ? '<span style="color:var(--up)">✓</span>' : '<span style="color:var(--down)">✗</span>'} ${esc(c.text)}</li>`).join('')}</ul>` : '<span style="color:var(--mut)">Sin datos de proceso (operación anterior al diario).</span>') +
+      `</div></details>`;
+  };
+  const list = (thTab === 'open' ? T.open : T.closed);
+  $('th').innerHTML = summary +
+    `<div style="margin-bottom:6px">${[['open', `Abiertas (${T.open.length})`], ['closed', `Cerradas (${T.closed.length})`]].map(([k, l]) => `<button class="sec thtab" data-k="${k}" style="padding:3px 12px;margin-right:6px;${k === thTab ? 'background:var(--acc);color:#fff' : ''}">${l}</button>`).join('')}</div>` +
+    (list.length ? list.map(one).join('') : '<p style="color:var(--mut);font-size:12px">Nada que mostrar todavía.</p>');
+  document.querySelectorAll('#th .thtab').forEach(b => b.onclick = () => { thTab = b.dataset.k; renderThesis(T); });
+}
+
 // ---------- Calibración histórica (qué ajustes respalda el estudio de ~10 años) ----------
 function renderCalib(C) {
   const card = $('calCard');
@@ -544,6 +605,7 @@ async function loadPerf() { try { renderPerf(await (await fetch('/api/performanc
 // ---------- Diario de operaciones con autopsia ----------
 const JNAMES = { valuation: 'Valoración', growth: 'Crecimiento', quality: 'Calidad', analysts: 'Analistas', earnings: 'Resultados', revisions: 'Revisiones', sentiment: 'Noticias', momentum: 'Momentum', insiders: 'Insiders', shorts: 'Corto' };
 function renderJournal(j) {
+  try { renderThesis(j?.thesis); } catch (e) { console.error(e); }
   const card = $('jrnCard');
   if (!j || !(j.open?.length || j.closed?.length)) { card.style.display = 'none'; return; }
   card.style.display = '';
