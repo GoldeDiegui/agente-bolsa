@@ -280,3 +280,21 @@ Reglas anti-sobreajuste: un ajuste solo se aplica si es significativo (t ≥ 2, 
 La cartera en paralelo **Sin calibración** (`carteras.json`) es idéntica a la principal pero con `calibracion.usar: false`: la diferencia entre ambas mide si la calibración aporta.
 
 Límites: solo precio (no hay fundamentales históricos gratuitos), universo de valores actuales (sesgo de supervivencia) y un único periodo histórico.
+
+## Tesis del agente (suerte frente a habilidad)
+
+Cada compra nace con una **tesis escrita** (`tesis.js`, guardada dentro de la entrada del diario, así que viaja con el estado, las copias y las carteras en paralelo) y se evalúa de forma continua. La tarjeta **Tesis del agente** de la web muestra, por operación:
+
+1. **Tesis inicial**: qué espera (superar a su índice en ~6 meses), objetivo y riesgo máximo.
+2. **Indicadores utilizados**: los componentes que más sostienen la compra y las señales concretas.
+3. **Valoración estimada**: si compró barata, razonable o exigente (puntuación, PER, PEG, EV/EBITDA, P/V).
+4. **Riesgos identificados** al comprar (valoración, mercado, resultados, noticias, volatilidad, posición corta…) y, al vender, si el problema que acabó con la tesis estaba entre ellos.
+5. **Rentabilidad a 1, 3, 6 y 12 meses** frente al mercado, con alfa ajustado por beta. Los hitos se miden también después de vender (¿fue buena idea comprar?).
+6. **Evolución frente al S&P 500**: alfa bruto, alfa ajustado por beta y z (alfa dividido entre el ruido propio del valor).
+7. **Máxima caída**: caída desde el pico y peor momento frente a la compra, comparados con el límite previsto.
+8. **Motivo de venta**: la tesis de venta (qué cambió frente a la de entrada) y un juicio a 20 sesiones (acertada, neutra o prematura). Mientras está abierta, la **salud de la tesis** (intacta, debilitada o rota).
+9. **¿Suerte o habilidad?** Separa **resultado** (alfa frente al ruido: |z| < 1 = cabe en el azar) y **proceso** (tesis atractiva, no compró cara, mercado favorable, sin resultados inminentes, stop definido, salida por regla): acierto con buen proceso, posible suerte, mala suerte o riesgo asumido, error de proceso.
+
+Aprendizaje: por criterio de compra (en qué se apoyó, régimen, valoración, momentum, directivos…) se calcula el alfa medio y su significación. Solo se declara «funciona» o «no funciona» con **8 o más operaciones** y |t| ≥ 1,5; antes pone «pocos datos». También se mide si el agente es hábil en conjunto (alfa medio y t) y se cuentan las ventas acertadas/prematuras y los problemas anticipados. Es **solo informativo**: no cambia pesos ni reglas por sí solo, porque con pocas operaciones sería sobreajustar.
+
+Las operaciones anteriores a este módulo reciben una tesis parcial reconstruida con lo que guardó el diario. Los hitos de 12 meses necesitan un año de historia de precios (se conserva ~1 año de cierres por valor).

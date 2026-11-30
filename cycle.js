@@ -16,7 +16,7 @@ import { mandateInfo } from './mandato.js';
 import { calibSummary } from './evidencia.js';
 import { runLanes, exportLanes } from './carteras.js';
 for (const w of mandateInfo().warnings) console.log(`::warning title=mandato.json::${w}`); // aparece como aviso amarillo en Actions
-import { journalReport, refreshPostExit, recentClosedSymbols } from './journal.js';
+import { journalReport, refreshPostExit, recentClosedSymbols, refreshTheses } from './journal.js';
 import { refreshVolatility, refreshRegime, regimeSummary } from './volatility.js';
 import { runFundamentalsBudget, flushFundamentals, fundamentalsStats, hasFinnhub, exportStatements } from './fundamentals.js';
 import { analyze, brief, rank, shortlist, analysisCoverage } from './analysis.js';
@@ -73,6 +73,7 @@ try {
     const t = await refreshTech(syms, mode === 'trade' ? { budgetMs: 20000, ttlMs: 6 * 3600e3 } : { budgetMs: Number(process.env.TECH_BUDGET_SECONDS || 90) * 1000 });
     log(`Precios históricos: ${t.done} descargas · señales de precio en ${techCount()} valores`);
     const pe = refreshPostExit(); if (pe) log(`Diario: ${pe} autopsias actualizadas con el precio posterior a la venta`);
+    const ts = refreshTheses(); if (ts.checkpoints || ts.healthChanges) log(`Tesis: ${ts.checkpoints} hito(s) de 1/3/6/12 meses medidos, ${ts.healthChanges} cambio(s) de salud`);
   }
 
   // 3) Splits y dividendos de lo que tengo (antes de decidir nada, para que los precios y las acciones cuadren)

@@ -10,7 +10,7 @@ import { useBook, MAIN_STATE_FILE, getSummary, snapshot, checkPending, getOrders
 import { checkCorporateEvents } from './corporate.js';
 import { autonomousReview, agentEnabled } from './agent.js';
 import { performanceReport } from './performance.js';
-import { journalReport, rebuildFromOrders } from './journal.js';
+import { journalReport, rebuildFromOrders, refreshTheses } from './journal.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const LANES_FILE = process.env.LANES_FILE || path.join(__dirname, 'carteras.json');
@@ -107,6 +107,7 @@ export async function runLanes({ trade = false, logEveryMs = 3600e3, log = () =>
           if (traded > 0 || Date.now() - last > logEveryMs) addAgentLog({ t: Date.now(), summary });
           log(`[${lane.id}] ${traded ? traded + ' operación(es)' : 'sin operaciones'}`);
         }
+        try { refreshTheses(); } catch { /* sin tesis no se detiene la cartera */ }
         flushState();
         reports.push(bookReport(lane));
       } catch (e) { warnings.push(`Cartera «${lane.id}»: error en el ciclo (${e.message})`); console.error(`Cartera ${lane.id}:`, e); }

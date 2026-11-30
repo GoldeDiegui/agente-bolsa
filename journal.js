@@ -9,6 +9,7 @@ import { stopFor, takeProfitFor, regimeFor } from './volatility.js';
 import { stressInfo } from './macro.js';
 import { getSeries } from './technicals.js';
 import { M } from './mandato.js';
+import { buildEntryThesis, buildExitThesis, refreshThesis, thesisReport, thesisSymbols } from './tesis.js';
 
 const DAY = 86400e3;
 const r = (v, d = 1) => (v == null || !Number.isFinite(v) ? null : +v.toFixed(d));
@@ -58,8 +59,10 @@ function create(order, approxEntry = null) {
     openT: order.t, closeT: null, status: 'open',
     entry: approxEntry ?? entrySnapshot(order, q?.market),
     buys: [], sells: [], basisSold: 0, mfe: 0, mae: 0,
+    thesis: approxEntry ? null : (() => { try { return buildEntryThesis(order, q); } catch { return null; } })(), // tesis escrita al comprar (las reconstruidas reciben una parcial más tarde)
   };
   J.push(t);
+  try { refreshThesis([t]); } catch { /* */ } // salud y evaluación desde el primer día
   if (J.length > 600) J.splice(0, J.length - 600);
   return t;
 }
@@ -103,6 +106,7 @@ function finalize(t, lastOrder, approx = false) {
   t.alphaPct = t.spyRetPct != null && t.retPct != null ? r(t.retPct - t.spyRetPct, 2) : null;
   t.post = {};
   t.autopsy = autopsy(t);
+  try { const ex = buildExitThesis(t, last, EXIT_KINDS[last.kind] ?? last.kind); t.thesis.exit = ex; refreshThesis([t]); } catch { /* la tesis nunca debe impedir cerrar la operación */ }
 }
 
 // ---- seguimiento mientras la posición está abierta: máxima ganancia y máxima pérdida alcanzadas ----
@@ -191,7 +195,9 @@ export function refreshPostExit() {
   return changed;
 }
 // Valores vendidos hace poco que conviene seguir descargando para medir el después
-export const recentClosedSymbols = (days = 40) => [...new Set(getJournalRaw().filter((t) => t.status === 'closed' && Date.now() - t.closeT < days * DAY && t.post?.d20 == null).map((t) => t.symbol))];
+export const recentClosedSymbols = (days = 40) => [...new Set([...getJournalRaw().filter((t) => t.status === 'closed' && Date.now() - t.closeT < days * DAY && t.post?.d20 == null).map((t) => t.symbol), ...thesisSymbols(getJournalRaw())])];
+// Evaluación continua de las tesis (hitos de 1, 3, 6 y 12 meses, salud, suerte frente a habilidad)
+export const refreshTheses = () => refreshThesis(getJournalRaw());
 
 // ---- resumen: qué funciona y qué no ----
 const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
@@ -241,7 +247,7 @@ export function journalReport() {
   return {
     open: J.filter((t) => t.status === 'open').map(slim).reverse(),
     closed: closed.slice(-80).map(slim).reverse(),
-    insights: insights(closed), total: J.length,
+    insights: insights(closed), total: J.length, thesis: thesisReport(J),
   };
 }
 
