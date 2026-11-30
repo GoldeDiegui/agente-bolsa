@@ -5,7 +5,7 @@ import { getFundamentals, getNews, getEstimates, getNextEarnings, getInsiders, g
 import { getTech } from './technicals.js';
 import { sourceWeight } from './news.js';
 import { M, weights, mandateHash } from './mandato.js';
-import { momentumWeightMult, calibHash } from './evidencia.js';
+import { componentWeightMult, calibHash } from './evidencia.js';
 
 const BY = new Map(UNIVERSE.map((u) => [u.symbol, u]));
 const DAY = 86400e3;
@@ -342,7 +342,7 @@ function compute(u) {
     if (off <= -20) reasons.push({ type: 'info', text: `Cotiza un ${fmt(-off, 0)} % por debajo de su máximo de 52 semanas` });
   }
 
-  const wts = { ...weights() }; wts.momentum *= momentumWeightMult(u.market); // calibración histórica (1 = sin ajuste)
+  const wts = { ...weights() }; for (const k of ['momentum', 'valuation', 'growth', 'quality']) wts[k] *= componentWeightMult(u.market, k); // calibración histórica (1 = sin ajuste)
   const present = Object.entries(wts).filter(([k]) => scores[k] != null);
   const wsum = present.reduce((s, [, w]) => s + w, 0);
   const confidence = wsum; // 0..1: qué parte del modelo tiene datos

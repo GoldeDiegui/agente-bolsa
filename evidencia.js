@@ -4,6 +4,7 @@
 //
 // Ajustes posibles (cada uno por mercado):
 //   momMult      multiplicador del peso del momentum en la puntuación (0,5–1,3)
+//   compMult     multiplicador del peso de valoración, crecimiento y calidad (0,5–1,3), según fundamentales históricos de la SEC (solo S&P 500)
 //   extMaxAtr    no compra valores demasiado extendidos sobre su media de 50 sesiones (medido en ATR) si el histórico dice que luego rinden peor
 //   stopAtrMult  múltiplo del ATR del stop-loss (solo si el mandato no lo ha personalizado)
 //   noiseFloor   el stop de cada valor no baja de su «ruido normal» (percentil 80 de la caída máxima a 20 sesiones) si los stops saltan a menudo antes de un rebote
@@ -46,7 +47,7 @@ export const calibHash = () => { load(); return M.calibracion?.usar === false ? 
 
 // Ajustes vigentes de un mercado (valores acotados; null = sin ajuste)
 export function calibFor(market) {
-  const none = { active: false, momMult: 1, extMaxAtr: null, stopAtrMult: null, noiseFloor: false };
+  const none = { active: false, momMult: 1, extMaxAtr: null, stopAtrMult: null, noiseFloor: false, compMult: {} };
   if (!calibStatus().usable) return none;
   const a = load().markets?.[market]?.adjust;
   if (!a) return none;
@@ -55,7 +56,9 @@ export function calibFor(market) {
   const ext = clampN(a.extMaxAtr, 2.5, 8);
   const stop = stopCustom ? null : clampN(a.stopAtrMult, 2, 6);
   const noise = a.noiseFloor === true;
-  return { active: mom !== 1 || ext != null || stop != null || noise, momMult: mom, extMaxAtr: ext, stopAtrMult: stop, noiseFloor: noise };
+  const compMult = {};
+  for (const k of ['valuation', 'growth', 'quality']) { const v = clampN(a.compMult?.[k], 0.5, 1.3); if (v != null && v !== 1) compMult[k] = v; }
+  return { active: mom !== 1 || ext != null || stop != null || noise || Object.keys(compMult).length > 0, momMult: mom, extMaxAtr: ext, stopAtrMult: stop, noiseFloor: noise, compMult };
 }
 
 const marketOf = (symbol) => load()?.profiles?.[symbol]?.m ?? null;
@@ -78,6 +81,8 @@ export function extensionBlock({ market, price, sma50, atrPct }) {
   const ext = ((price / sma50 - 1) * 100) / atrPct;
   return { blocked: ext > c.extMaxAtr, ext: +ext.toFixed(1), max: c.extMaxAtr };
 }
+// Multiplicador del peso de un componente de la puntuación (momentum, valuation, growth, quality); 1 = sin ajuste
+export function componentWeightMult(market, key) { const c = calibFor(market); return key === 'momentum' ? c.momMult : (c.compMult?.[key] ?? 1); }
 export const momentumWeightMult = (market) => calibFor(market).momMult;
 
 // Resumen para la web y el estado exportado
@@ -87,7 +92,7 @@ export function calibSummary() {
   const markets = {};
   for (const [m, v] of Object.entries(d.markets)) {
     if (v.error) { markets[m] = { error: v.error }; continue; }
-    markets[m] = { from: v.from, to: v.to, symbols: v.symbols, adjust: v.adjust, applied: calibFor(m), notes: v.notes, evidence: v.evidence, walkForward: v.walkForward };
+    markets[m] = { from: v.from, to: v.to, symbols: v.symbols, adjust: v.adjust, applied: calibFor(m), notes: v.notes, evidence: v.evidence, walkForward: v.walkForward, fundamentals: v.fundamentals };
   }
   return { ...st, generatedAt: d.generatedAt, years: d.years, markets, caveats: d.caveats };
 }

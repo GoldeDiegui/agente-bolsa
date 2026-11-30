@@ -14,6 +14,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { downloadDataset, indicators, regimeSeries, strategy, simulate, variantList } from './backtest.js';
+import { UNIVERSE } from './market.js';
+import { downloadSnapshots, factorsAt, FACTORS } from './fundamentos-hist.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HORIZON = 20, STEP = 5, T0 = 253;
@@ -23,7 +25,7 @@ const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
 const sd = (a) => { const m = mean(a); return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / Math.max(1, a.length - 1)); };
 // Las rentabilidades a 20 sesiones medidas cada 5 se solapan: las observaciones no son independientes, así que el t se divide por √(20/5)
 const OVERLAP = Math.sqrt(HORIZON / STEP);
-const tstat = (a) => (a.length >= 12 && sd(a) > 1e-12 ? mean(a) / (sd(a) / Math.sqrt(a.length)) / OVERLAP : 0);
+const tstat = (a, ov = OVERLAP) => (a.length >= 12 && sd(a) > 1e-12 ? mean(a) / (sd(a) / Math.sqrt(a.length)) / ov : 0);
 const quantile = (arr, q) => { const a = [...arr].sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(q * a.length))] : null; };
 
 // ------------------------------------------------------------------ panel ----
@@ -55,7 +57,7 @@ export function buildPanel(ds) {
 }
 
 // Estadística de un grupo: media de exceso POR FECHA y luego t entre fechas. `pick(r)` decide si la fila pertenece al grupo.
-export function groupStats(dates, pick, key = 'exc0') {
+export function groupStats(dates, pick, key = 'exc0', ov = OVERLAP) {
   const series = [], ns = [];
   for (const d of dates) {
     const g = d.rows.filter(pick);
@@ -64,10 +66,10 @@ export function groupStats(dates, pick, key = 'exc0') {
   const ok = series.filter((v) => v != null);
   const half = Math.floor(series.length / 2);
   const h = (a) => { const v = a.filter((x) => x != null); return v.length >= 6 ? mean(v) : null; };
-  return { n: ns.reduce((a, b) => a + b, 0), dates: ok.length, excess: ok.length ? mean(ok) : null, t: ok.length ? tstat(ok) : 0, hit: ok.length ? ok.filter((v) => v > 0).length / ok.length : null, h1: h(series.slice(0, half)), h2: h(series.slice(half)), series };
+  return { n: ns.reduce((a, b) => a + b, 0), dates: ok.length, excess: ok.length ? mean(ok) : null, t: ok.length ? tstat(ok, ov) : 0, hit: ok.length ? ok.filter((v) => v > 0).length / ok.length : null, h1: h(series.slice(0, half)), h2: h(series.slice(half)), series };
 }
 // Diferencia entre dos grupos por fecha (p. ej. quintil alto − quintil bajo)
-function spreadStats(dates, pickA, pickB, key = 'exc0') {
+function spreadStats(dates, pickA, pickB, key = 'exc0', ov = OVERLAP) {
   const series = [];
   for (const d of dates) {
     const a = d.rows.filter(pickA), b = d.rows.filter(pickB);
@@ -75,7 +77,7 @@ function spreadStats(dates, pickA, pickB, key = 'exc0') {
   }
   const ok = series.filter((v) => v != null), half = Math.floor(series.length / 2);
   const h = (a) => { const v = a.filter((x) => x != null); return v.length >= 6 ? mean(v) : null; };
-  return { excess: ok.length ? mean(ok) : null, t: ok.length ? tstat(ok) : 0, h1: h(series.slice(0, half)), h2: h(series.slice(half)), dates: ok.length };
+  return { excess: ok.length ? mean(ok) : null, t: ok.length ? tstat(ok, ov) : 0, h1: h(series.slice(0, half)), h2: h(series.slice(half)), dates: ok.length };
 }
 const bucketRow = (label, st) => ({ label, n: st.n, excess: r1(st.excess, 2), t: r1(st.t, 1), hit: st.hit == null ? null : Math.round(st.hit * 100), h1: r1(st.h1, 2), h2: r1(st.h2, 2) });
 
@@ -161,8 +163,83 @@ export function decideNoise(ds, market, stopMult) {
   return { value: false, why: tot >= 15 ? `Solo el ${Math.round(pct)} % de los ${tot} stops saltó antes de un rebote (umbral 40 %): el stop por volatilidad basta.` : 'Pocos stops para valorarlo.', whipsawPct: pct == null ? null : Math.round(pct), stops: tot };
 }
 
+
+// ------------------------------------------------- fundamentales históricos ----
+// Horizonte de 63 sesiones (un trimestre) y fechas mensuales: los fundamentales actúan más despacio que el precio.
+const HF = 63, STEPF = 21, OVERLAP_F = Math.sqrt(HF / STEPF), MAX_STALE_DAYS = 220;
+const COMP_LABEL = { valuation: 'Valoración', growth: 'Crecimiento', quality: 'Calidad' };
+const pctRank = (vals) => { const idx = vals.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]); const out = new Array(vals.length); idx.forEach(([, i], k) => { out[i] = (k + 0.5) / vals.length; }); return out; };
+
+// Panel mensual: para cada fecha y valor, los factores con lo publicado hasta esa fecha y la rentabilidad futura a 63 sesiones.
+export function buildFundPanel(ds, snapshots, sectorOf = {}) {
+  const n = ds.days.length, syms = Object.keys(snapshots).filter((x) => ds.symbols[x]);
+  const dates = [];
+  for (let s = T0; s + 1 + HF < n; s += STEPF) {
+    const e = s + 1, x = e + HF, today = ds.days[s];
+    const rows = [];
+    for (const sym of syms) {
+      const S = ds.symbols[sym], c = S.c[s];
+      if (!(c > 0) || !S.has[e] || !S.has[x] || !(S.c[e] > 0)) continue;
+      const arr = snapshots[sym]; let snap = null;
+      for (let k = arr.length - 1; k >= 0; k--) if (arr[k].day < today) { snap = arr[k]; break; } // solo lo ya presentado
+      if (!snap || today - snap.day > MAX_STALE_DAYS) continue;
+      const f = factorsAt(snap, c);
+      if (!Object.keys(f).length) continue;
+      rows.push({ sym, sector: sectorOf[sym] ?? '?', f, fwd: S.c[x] / S.c[e] - 1, p: {}, cp: {} });
+    }
+    if (rows.length < 40) continue;
+    const mf = mean(rows.map((r) => r.fwd));
+    for (const r of rows) r.exc0 = (r.fwd - mf) * 100;
+    // percentil de cada factor: dentro de su sector si hay al menos 6 valores con dato, y si no frente a todo el mercado
+    for (const F of FACTORS) {
+      const have = rows.filter((r) => Number.isFinite(r.f[F.key]));
+      if (have.length < 20) continue;
+      const all = pctRank(have.map((r) => r.f[F.key])); have.forEach((r, i) => { r.p[F.key] = all[i]; });
+      const bySec = new Map(); have.forEach((r) => { if (!bySec.has(r.sector)) bySec.set(r.sector, []); bySec.get(r.sector).push(r); });
+      for (const grp of bySec.values()) if (grp.length >= 6) { const pr = pctRank(grp.map((r) => r.f[F.key])); grp.forEach((r, i) => { r.p[F.key] = pr[i]; }); }
+    }
+    // composición de cada bloque (valoración, crecimiento, calidad) = media de los percentiles de sus factores, vuelta a ordenar
+    for (const comp of Object.keys(COMP_LABEL)) {
+      const keys = FACTORS.filter((F) => F.comp === comp).map((F) => F.key);
+      const have = rows.filter((r) => keys.some((k) => r.p[k] != null));
+      if (have.length < 20) continue;
+      const raw = have.map((r) => mean(keys.filter((k) => r.p[k] != null).map((k) => r.p[k])));
+      const pr = pctRank(raw); have.forEach((r, i) => { r.cp[comp] = pr[i]; });
+    }
+    dates.push({ t: s, rows });
+  }
+  return dates;
+}
+
+// Peso de un bloque: solo se cambia si la evidencia es significativa y estable (más prudente que con el momentum: horizonte corto frente a la lentitud de los fundamentales)
+export function decideComponent(dates, comp) {
+  const sp = spreadStats(dates, (r) => r.cp[comp] >= 0.8, (r) => r.cp[comp] < 0.2, 'exc0', OVERLAP_F);
+  const txt = `Mejor quintil − peor quintil: ${r1(sp.excess, 2)} pp a 63 sesiones (t = ${r1(sp.t, 1)}; mitades ${r1(sp.h1, 2)} / ${r1(sp.h2, 2)}; ${sp.dates} fechas).`;
+  const base = { excess: r1(sp.excess, 2), t: r1(sp.t, 1), h1: r1(sp.h1, 2), h2: r1(sp.h2, 2), dates: sp.dates };
+  if (sp.dates < 24) return { ...base, value: 1, why: 'Pocas fechas para valorar este bloque. ' + txt };
+  if (sp.t >= 2.5 && sp.excess >= 0.5 && sameSign(sp.h1, sp.h2) && sp.h1 > 0) return { ...base, value: 1.25, why: `${COMP_LABEL[comp]} predice rentabilidad futura de forma significativa y estable: se refuerza su peso. ` + txt };
+  if (sp.t <= -2.5 && sp.excess <= -0.5 && sameSign(sp.h1, sp.h2) && sp.h1 < 0) return { ...base, value: 0.6, why: `${COMP_LABEL[comp]} ha rendido al revés de forma significativa y estable: se reduce su peso. ` + txt };
+  return { ...base, value: 1, why: `Evidencia insuficiente para cambiar el peso de ${COMP_LABEL[comp].toLowerCase()}. ` + txt };
+}
+
+export function calibrateFundamentals(ds, snapshots, meta = {}) {
+  const sectorOf = Object.fromEntries(UNIVERSE.map((u) => [u.symbol, u.sector]));
+  const covered = Object.keys(snapshots).filter((x) => ds.symbols[x]).length;
+  if (covered < 100) return { error: `cobertura insuficiente (${covered} empresas con cifras históricas; se necesitan 100)`, covered };
+  const dates = buildFundPanel(ds, snapshots, sectorOf);
+  if (dates.length < 24) return { error: 'muy pocas fechas para un estudio fiable', covered };
+  const components = {}, compMult = {};
+  for (const comp of Object.keys(COMP_LABEL)) { const d = decideComponent(dates, comp); components[comp] = { label: COMP_LABEL[comp], ...d }; compMult[comp] = d.value; }
+  const factors = FACTORS.map((F) => {
+    const sp = spreadStats(dates, (r) => r.p[F.key] >= 0.8, (r) => r.p[F.key] < 0.2, 'exc0', OVERLAP_F);
+    return { key: F.key, label: F.label, comp: F.comp, excess: r1(sp.excess, 2), t: r1(sp.t, 1), h1: r1(sp.h1, 2), h2: r1(sp.h2, 2), dates: sp.dates };
+  });
+  const dayStr = (d) => new Date(d * 86400e3).toISOString().slice(0, 10);
+  return { covered, observations: dates.reduce((a, d) => a + d.rows.length, 0), dates: dates.length, horizon: HF, from: dayStr(ds.days[dates[0].t]), to: dayStr(ds.days[dates[dates.length - 1].t]), components, factors, compMult, sec: { none: meta.none ?? null, fail: meta.fail ?? null } };
+}
+
 // -------------------------------------------------------------- mercado ----
-export function calibrateMarket(ds, { defMult, log = () => {} } = {}) {
+export function calibrateMarket(ds, { defMult, log = () => {}, fundSnaps = null, fundMeta = {} } = {}) {
   const market = ds.market, n = ds.days.length, nSym = Object.keys(ds.symbols).length;
   ds.ind = Object.fromEntries(Object.entries(ds.symbols).map(([s, v]) => [s, indicators(v)]));
   ds.regime = regimeSeries(ds.bench);
@@ -173,9 +250,15 @@ export function calibrateMarket(ds, { defMult, log = () => {} } = {}) {
   const mom = decideMomentum(dates), ext = decideExtension(dates), stop = decideStop(ds, market, defMult), noise = decideNoise(ds, market, stop.value ?? defMult);
   log(`${market}: momentum ×${mom.value}, extensión ${ext.value ?? '–'}, stop ${stop.value ?? 'sin cambio'}, ruido ${noise.value}`);
   const dayStr = (d) => new Date(d * 86400e3).toISOString().slice(0, 10);
+  let fundamentals = { error: 'sin fundamentales históricos gratuitos para este mercado (no presenta a la SEC): el peso de valoración, crecimiento y calidad no se calibra' };
+  const adjust = { momMult: mom.value, extMaxAtr: ext.value, stopAtrMult: stop.value, noiseFloor: noise.value };
+  if (fundSnaps) {
+    try { fundamentals = calibrateFundamentals(ds, fundSnaps, fundMeta); } catch (e) { fundamentals = { error: 'fallo en el estudio de fundamentales: ' + e.message }; }
+    if (fundamentals.compMult) { adjust.compMult = fundamentals.compMult; log(`${market}: fundamentales ${JSON.stringify(fundamentals.compMult)} (${fundamentals.covered} empresas)`); } else log(`${market}: fundamentales sin calibrar (${fundamentals.error})`);
+  }
   return {
     market, symbols: nSym, from: dayStr(ds.days[T0]), to: dayStr(ds.days[n - 1]), observations: dates.reduce((a, d) => a + d.rows.length, 0), dates: dates.length,
-    adjust: { momMult: mom.value, extMaxAtr: ext.value, stopAtrMult: stop.value, noiseFloor: noise.value },
+    adjust, fundamentals,
     notes: { momentum: mom.why, extension: ext.why, stop: stop.why, noise: noise.why },
     walkForward: { stopTable: stop.table, noise: { whipsawPct: noise.whipsawPct, stops: noise.stops } },
     evidence, profiles: noiseProfiles(dates, market),
@@ -183,20 +266,23 @@ export function calibrateMarket(ds, { defMult, log = () => {} } = {}) {
 }
 
 export const CAVEATS = [
-  'Solo precio: los fundamentales no se pueden calibrar porque no hay histórico gratuito punto a punto.',
+  'Fundamentales: solo empresas del S&P 500 que presentan a la SEC (cifras XBRL con su fecha de presentación, sin mirar al futuro). Para el IBEX no hay equivalente gratuito: su peso de valoración, crecimiento y calidad no se calibra.',
+  'Los fundamentales históricos son una aproximación a la puntuación del gestor (rentabilidad por beneficio, ingresos y flujo de caja por acción frente al precio, crecimiento, márgenes, ROE/ROA y endeudamiento, ordenados dentro de cada sector); no incluyen estimaciones de analistas, revisiones ni noticias.',
   'Universo = valores actuales de cada índice (sesgo de supervivencia). Afecta por igual a todos los grupos comparados, pero conviene no fiarse de los niveles absolutos.',
   'Las rentabilidades se miden a 20 sesiones frente al universo ese mismo día, con una observación por fecha para no contar varias veces el mismo movimiento de mercado.',
   'Un ajuste solo se aplica si es significativo, estable en las dos mitades del periodo y material. Con evidencia débil no se cambia nada.',
 ];
 
-export async function runCalibration({ markets = ['S&P 500', 'IBEX 35'], years = 10, maxSymbols = Infinity, log = () => {} } = {}) {
+export async function runCalibration({ markets = ['S&P 500', 'IBEX 35'], years = 10, maxSymbols = Infinity, noFundamentals = false, log = () => {} } = {}) {
   const { defaults } = await import('./mandato.js');
   const defMult = defaults().riesgo.stopAtrMult;
   const out = { generatedAt: Date.now(), years, markets: {}, profiles: {}, caveats: CAVEATS };
   for (const m of markets) {
     try {
       const ds = await downloadDataset(m, { years, maxSymbols, log });
-      const r = calibrateMarket(ds, { defMult, log });
+      let fund = null;
+      if (m === 'S&P 500' && !noFundamentals) { try { fund = await downloadSnapshots(Object.keys(ds.symbols), ds.splits, { log }); } catch (e) { log(`SEC: error (${e.message})`); } }
+      const r = calibrateMarket(ds, { defMult, log, fundSnaps: fund?.snapshots ?? null, fundMeta: fund ?? {} });
       if (r.profiles) { Object.assign(out.profiles, r.profiles); delete r.profiles; }
       out.markets[m] = r;
     } catch (e) { out.markets[m] = { market: m, error: e.message }; log(`${m}: error (${e.message})`); }
@@ -207,7 +293,7 @@ export async function runCalibration({ markets = ['S&P 500', 'IBEX 35'], years =
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
   const markets = arg('markets', 'S&P 500,IBEX 35').split(',').map((s) => s.trim());
-  const res = await runCalibration({ markets, years: Number(arg('years', 10)), maxSymbols: Number(arg('max-symbols', Infinity)), log: (m) => console.log(m) });
+  const res = await runCalibration({ markets, years: Number(arg('years', 10)), maxSymbols: Number(arg('max-symbols', Infinity)), noFundamentals: process.argv.includes('--no-fundamentals'), log: (m) => console.log(m) });
   if (Object.values(res.markets).every((m) => m.error)) { console.error('::error::ningún mercado se pudo calibrar'); process.exit(1); }
   const dataFile = arg('out-data', path.join(path.dirname(process.env.DATA_FILE || path.join(__dirname, 'data', 'state.json')), 'calibracion.json'));
   const siteFile = arg('out-site', path.join(process.env.SITE_DIR || path.join(__dirname, 'site'), 'calibracion.json'));

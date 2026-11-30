@@ -22,7 +22,7 @@ const r2 = (v, d = 2) => (v == null || !Number.isFinite(v) ? null : +v.toFixed(d
 
 // ---------------------------------------------------------------- descarga ----
 async function fetchBars(symbol, years) {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${years}y&interval=1d`;
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${years}y&interval=1d&events=splits`;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(20000) });
@@ -32,6 +32,7 @@ async function fetchBars(symbol, years) {
       if (!ts || !q?.close) throw new Error('sin datos');
       const out = [];
       ts.forEach((t, i) => { const c = q.close[i]; if (typeof c === 'number' && c > 0) out.push({ day: Math.floor(t * 1000 / DAY), c, h: typeof q.high?.[i] === 'number' ? q.high[i] : c, l: typeof q.low?.[i] === 'number' ? q.low[i] : c }); });
+      out.splits = Object.values(r?.events?.splits ?? {}).filter((x) => x?.numerator > 0 && x?.denominator > 0).map((x) => ({ day: Math.floor(x.date * 1000 / DAY), ratio: x.numerator / x.denominator })); // splits (para ajustar cifras por acción)
       return out;
     } catch (e) { if (attempt === 2) throw e; await new Promise((r) => setTimeout(r, 800 * (attempt + 1))); }
   }
@@ -42,16 +43,16 @@ export async function downloadDataset(market, { years = 5, maxSymbols = Infinity
   const days = bench.map((b) => b.day);
   const index = new Map(days.map((d, i) => [d, i]));
   const list = UNIVERSE.filter((u) => u.market === market).slice(0, maxSymbols);
-  const symbols = {};
+  const symbols = {}, splits = {};
   let i = 0, ok = 0, fail = 0;
   await Promise.all(Array.from({ length: 6 }, async () => {
     while (i < list.length) {
       const u = list[i++];
-      try { symbols[u.symbol] = alignBars(await fetchBars(u.symbol, years), index, days.length); ok++; } catch { fail++; }
+      try { const bars = await fetchBars(u.symbol, years); symbols[u.symbol] = alignBars(bars, index, days.length); splits[u.symbol] = bars.splits ?? []; ok++; } catch { fail++; }
     }
   }));
   log(`${market}: ${ok} valores descargados, ${fail} sin datos`);
-  return { market, days, bench: bench.map((b) => b.c), symbols, failed: fail };
+  return { market, days, bench: bench.map((b) => b.c), symbols, splits, failed: fail };
 }
 
 // Alinea las barras de un valor con el calendario del índice (los huecos se rellenan con el último cierre)
