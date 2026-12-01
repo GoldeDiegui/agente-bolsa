@@ -54,6 +54,7 @@ jobs:
           DATA_FILE: ${{ github.workspace }}/estado/data/state.json
           SITE_DIR: ${{ github.workspace }}/estado/site
           NO_SIMULATION: '1'
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         run: node calibrar.js --years 10
 
       - name: Guardar el resultado
