@@ -239,7 +239,7 @@ export function calibrateFundamentals(ds, snapshots, meta = {}) {
 }
 
 // -------------------------------------------------------------- mercado ----
-export function calibrateMarket(ds, { defMult, log = () => {}, fundSnaps = null, fundMeta = {} } = {}) {
+export function calibrateMarket(ds, { defMult, log = () => {}, fundSnaps = null, fundMeta = {}, fundError = null } = {}) {
   const market = ds.market, n = ds.days.length, nSym = Object.keys(ds.symbols).length;
   ds.ind = Object.fromEntries(Object.entries(ds.symbols).map(([s, v]) => [s, indicators(v)]));
   ds.regime = regimeSeries(ds.bench);
@@ -251,6 +251,7 @@ export function calibrateMarket(ds, { defMult, log = () => {}, fundSnaps = null,
   log(`${market}: momentum ×${mom.value}, extensión ${ext.value ?? '–'}, stop ${stop.value ?? 'sin cambio'}, ruido ${noise.value}`);
   const dayStr = (d) => new Date(d * 86400e3).toISOString().slice(0, 10);
   let fundamentals = { error: 'sin fundamentales históricos gratuitos para este mercado (no presenta a la SEC): el peso de valoración, crecimiento y calidad no se calibra' };
+  if (fundError) fundamentals = { error: fundError };
   const adjust = { momMult: mom.value, extMaxAtr: ext.value, stopAtrMult: stop.value, noiseFloor: noise.value };
   if (fundSnaps) {
     try { fundamentals = calibrateFundamentals(ds, fundSnaps, fundMeta); } catch (e) { fundamentals = { error: 'fallo en el estudio de fundamentales: ' + e.message }; }
@@ -280,9 +281,9 @@ export async function runCalibration({ markets = ['S&P 500', 'IBEX 35'], years =
   for (const m of markets) {
     try {
       const ds = await downloadDataset(m, { years, maxSymbols, log });
-      let fund = null;
-      if (m === 'S&P 500' && !noFundamentals) { try { fund = await downloadSnapshots(Object.keys(ds.symbols), ds.splits, { log }); } catch (e) { log(`SEC: error (${e.message})`); } }
-      const r = calibrateMarket(ds, { defMult, log, fundSnaps: fund?.snapshots ?? null, fundMeta: fund ?? {} });
+      let fund = null, fundError = null;
+      if (m === 'S&P 500' && !noFundamentals) { try { fund = await downloadSnapshots(Object.keys(ds.symbols), ds.splits, { log }); } catch (e) { fundError = 'no se pudo descargar de la SEC: ' + e.message; log(`SEC: error (${e.message})`); } }
+      const r = calibrateMarket(ds, { defMult, log, fundSnaps: fund?.snapshots ?? null, fundMeta: fund ?? {}, fundError });
       if (r.profiles) { Object.assign(out.profiles, r.profiles); delete r.profiles; }
       out.markets[m] = r;
     } catch (e) { out.markets[m] = { market: m, error: e.message }; log(`${m}: error (${e.message})`); }

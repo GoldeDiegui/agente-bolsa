@@ -8,7 +8,9 @@
 // De cada empresa se obtienen «instantáneas» (una por cada informe): suma de los últimos 4 trimestres (TTM) de ingresos, beneficio neto,
 // resultado operativo, beneficio bruto, flujo de caja operativo, inversiones en inmovilizado y BPA; el TTM de un año antes (para el crecimiento);
 // y el balance (patrimonio, activos, pasivos, deuda). Las cifras por acción se ajustan a la base actual de acciones con los splits.
-const UA = process.env.SEC_USER_AGENT || 'AgenteBolsa/1.0 (proyecto educativo; github.com/GoldeDiegui/agente-bolsa)';
+// La SEC exige identificarse con nombre y correo de contacto («Nombre correo»); sin eso responde 403. Se puede sustituir con la variable SEC_USER_AGENT.
+export const SEC_UA = process.env.SEC_USER_AGENT || 'AgenteBolsa-Proyecto-Educativo goldediegui@users.noreply.github.com';
+const UA = SEC_UA;
 const DAY = 86400e3;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -25,7 +27,9 @@ async function secJson(url, { retries = 4 } = {}) {
   }
 }
 export async function tickerToCik() {
-  const j = await secJson('https://www.sec.gov/files/company_tickers.json');
+  let j;
+  try { j = await secJson('https://www.sec.gov/files/company_tickers.json'); }
+  catch (e) { throw new Error('SEC ticker→CIK: ' + e.message + ' (¿identificación SEC_USER_AGENT rechazada?)'); }
   const map = new Map();
   for (const v of Object.values(j ?? {})) { const t = String(v.ticker).toUpperCase(); map.set(t, String(v.cik_str).padStart(10, '0')); map.set(t.replace(/-/g, '.'), String(v.cik_str).padStart(10, '0')); map.set(t.replace(/\./g, '-'), String(v.cik_str).padStart(10, '0')); }
   return map;

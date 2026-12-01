@@ -1,7 +1,7 @@
 // Noticias: fuentes adicionales gratuitas (Google News RSS y comunicados 8-K de la SEC), eliminación de duplicados y peso por fuente.
 // Las funciones de red devuelven listas de { t, headline, summary, source, url, ... }; mergeNews las une.
 const UA = 'Mozilla/5.0';
-const SEC_UA = process.env.SEC_USER_AGENT || 'AgenteBolsa/1.0 (proyecto educativo; github.com/GoldeDiegui/agente-bolsa)';
+const SEC_UA = process.env.SEC_USER_AGENT || 'AgenteBolsa-Proyecto-Educativo goldediegui@users.noreply.github.com';
 
 const decode = (s) => String(s ?? '')
   .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
