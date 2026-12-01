@@ -55,7 +55,10 @@
     "minHoldHours": 24,
     "maxDayRisePct": 10,
     "maxDayFallPct": 5,
-    "maxExistingWeightPct": 15
+    "maxExistingWeightPct": 15,
+    "cooldownAfterStopDays": 10,
+    "cooldownAfterSellDays": 3,
+    "minOrderPct": 1
   },
   "veredictos": {
     "attractiveMin": 66,

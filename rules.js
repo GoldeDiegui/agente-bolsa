@@ -39,6 +39,13 @@ function trendPct(symbol) {
 const lastBuyAt = (symbol) => getOrders().find((o) => o.symbol === symbol && o.side === 'buy')?.t ?? 0;
 const worst = worstLine;
 const DAY_MS = 24 * 3600e3;
+// Pausa tras vender: sin ella el gestor vendía por stop-loss y recompraba el mismo valor en el mismo ciclo
+function inCooldown(symbol) {
+  const o = getOrders().find((x) => x.symbol === symbol && x.side === 'sell' && !/^Manual/i.test(x.reason));
+  if (!o) return false;
+  const days = /^Stop-loss/i.test(o.reason) ? M.compras.cooldownAfterStopDays : M.compras.cooldownAfterSellDays;
+  return Date.now() - o.t < days * DAY_MS;
+}
 const rotationsToday = () => getOrders().filter((o) => o.side === 'sell' && o.reason.startsWith('Rotación') && Date.now() - o.t < DAY_MS).length;
 const lastRotationBuyAt = (symbol) => getOrders().find((o) => o.symbol === symbol && o.side === 'buy' && o.reason.startsWith('Rotación'))?.t ?? 0;
 // Una caída enorme hasta ~1/k del coste (k = 2, 3, 4, 5, 10…) puede ser un split sin ajustar y no una pérdida real
@@ -125,7 +132,7 @@ export function autonomousReview() {
 
   const FRESH_MS = 20 * 60 * 1000; // solo valores con precio reciente
   const candidates = !canBuy ? [] : getAllQuotes()
-    .filter((q) => q.symbol !== 'SPY' && q.price != null && Date.now() - q.ts < FRESH_MS && (held[q.symbol] ?? 0) < M.compras.maxExistingWeightPct && allowedByMandate(q).ok && canTrade(q.symbol) && !tooExtended(q))
+    .filter((q) => q.symbol !== 'SPY' && q.price != null && Date.now() - q.ts < FRESH_MS && (held[q.symbol] ?? 0) < M.compras.maxExistingWeightPct && allowedByMandate(q).ok && canTrade(q.symbol) && !sold.has(q.symbol) && !inCooldown(q.symbol) && !tooExtended(q))
     .filter((q) => q.changePct < M.compras.maxDayRisePct && q.changePct > -M.compras.maxDayFallPct) // ni persigue saltos bruscos ni compra caídas fuertes del día
     .map((q) => {
       const a = analyze(q.symbol);
@@ -150,7 +157,7 @@ export function autonomousReview() {
     const conviction = c.a ? clamp((c.a.score - M.compras.convictionFloorScore) / M.compras.convictionSpan, 0, 1) : 0.3;
     const budget = Math.min((s.equity * ENTRY_PCT() * (0.6 + 0.8 * conviction) * c.mult * sizeFactor(c.symbol)) / 100, spendable);
     const shares = Math.floor(budget / c.price);
-    if (shares < 1) break;
+    if (shares < 1 || shares * c.price < (s.equity * M.compras.minOrderPct) / 100) break; // no merece la pena una compra minúscula
     const why = c.a
       ? `Tesis ${c.a.score}/100 (valoración ${c.a.scores.valuation ?? '–'}, crecimiento ${c.a.scores.growth ?? '–'}): ${thesisLine(c.a, 3)}`
       : `Sin datos fundamentales: diversificación en ${c.sector} por tendencia ${pct(c.trend)}`;
@@ -174,7 +181,7 @@ export function autonomousReview() {
       .filter(({ a }) => a && a.score != null && a.confidence >= MIN_CONFIDENCE())
       .sort((x, y) => x.a.score - y.a.score);
     const rotCands = getAllQuotes()
-      .filter((q) => q.symbol !== 'SPY' && q.price != null && Date.now() - q.ts < FRESH_MS && !held[q.symbol] && allowedByMandate(q).ok && canTrade(q.symbol) && !tooExtended(q) && q.changePct < M.compras.maxDayRisePct && q.changePct > -M.compras.maxDayFallPct)
+      .filter((q) => q.symbol !== 'SPY' && q.price != null && Date.now() - q.ts < FRESH_MS && !held[q.symbol] && allowedByMandate(q).ok && canTrade(q.symbol) && !sold.has(q.symbol) && !inCooldown(q.symbol) && !tooExtended(q) && q.changePct < M.compras.maxDayRisePct && q.changePct > -M.compras.maxDayFallPct)
       .map((q) => ({ q, a: analyze(q.symbol) }))
       .filter(({ a }) => a && a.verdict === 'Atractiva' && !a.eventRisk && a.confidence >= MIN_CONFIDENCE())
       .filter(({ q, a }) => { const ok = regimeGate(q.market, a.score).ok; if (!ok) regimeBlocked++; return ok; })

@@ -68,6 +68,9 @@ export const SCHEMA = [
   N('compras.maxDayRisePct', 10, 1, 50, 'No persigue valores que ya suben más de este % hoy'),
   N('compras.maxDayFallPct', 5, 1, 50, 'No compra valores que caen más de este % hoy'),
   N('compras.maxExistingWeightPct', 15, 1, 100, 'No añade a un valor que ya pesa más de este %'),
+  N('compras.cooldownAfterStopDays', 10, 0, 90, 'Tras un stop-loss no vuelve a comprar ese valor en estos días (0 = sin pausa)'),
+  N('compras.cooldownAfterSellDays', 3, 0, 90, 'Tras cualquier otra venta (rotación, tesis, beneficios) no lo recompra en estos días'),
+  N('compras.minOrderPct', 1, 0, 20, 'Una compra debe valer al menos este % del patrimonio (evita compras de 1 o 2 acciones)'),
   // veredictos
   N('veredictos.attractiveMin', 66, 40, 95, 'Puntuación mínima para «Atractiva»'),
   N('veredictos.attractiveMinValuation', 45, 0, 100, '...y valoración mínima (si hay dato)'),
