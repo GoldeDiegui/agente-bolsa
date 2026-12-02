@@ -106,6 +106,11 @@
     <div id="lanes"></div>
   </section>
 
+  <section class="card c12" id="expCard" style="display:none">
+    <h2>Experimento <span id="expSub" style="text-transform:none;letter-spacing:0"></span></h2>
+    <div id="exp"></div>
+  </section>
+
   <section class="card c12" id="calCard" style="display:none">
     <h2>Calibración histórica <span id="calSub" style="text-transform:none;letter-spacing:0"></span></h2>
     <div id="cal"></div>
@@ -453,6 +458,28 @@ function renderThesis(T) {
 }
 
 // ---------- Calibración histórica (qué ajustes respalda el estudio de ~10 años) ----------
+function renderExperiment(X) {
+  const card = $('expCard');
+  if (!X || !X.enabled) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  const nf = (v, d = 2) => v == null ? '–' : Number(v).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const fd = (t) => new Date(t).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
+  $('expSub').textContent = `· ${X.name} · ${X.phase}`;
+  const c = X.code ?? {};
+  const codeBox = c.contaminated
+    ? `<div style="border:1px solid var(--down);border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:13px"><b class="down">Experimento contaminado:</b> tras la congelación (${esc(X.freeze)}) cambió: ${(c.changes ?? []).map((e) => `${fd(e.t)} → ${esc((e.changed ?? []).join(', '))}`).join(' · ')}. Los resultados ya no prueban el sistema tal como se congeló.</div>`
+    : `<div style="background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:13px">${X.frozen ? `<b class="up">Código congelado</b> desde el ${esc(X.freeze)}, sin cambios (versión <code>${esc(c.hash)}</code>${c.calibrationFrozen ? '; calibración también congelada' : ''}).` : `Preparación: el código se congela el <b>${esc(X.freeze)}</b> y el experimento empieza el <b>${esc(X.start)}</b>. Versión actual <code>${esc(c.hash)}</code>.`}</div>`;
+  const E = X.evaluation;
+  if (!E) { $('exp').innerHTML = codeBox + '<div style="color:var(--mut);font-size:13px">Aún no ha empezado el periodo de evaluación. Criterios fijados de antemano: ' + Object.entries(X.criteria ?? {}).map(([k, v]) => `${esc(k)} ${esc(v)}`).join(' · ') + '.</div>'; return; }
+  const col = (st) => st === 'cumple' ? 'var(--up)' : st === 'no cumple' ? 'var(--down)' : 'var(--mut)';
+  const rows = E.criteria.map((k) => `<tr><td>${esc(k.label)}</td><td style="color:${col(k.status)};font-weight:600">${esc(k.status)}</td><td style="color:var(--mut);font-size:12px">${esc(k.detail)}</td></tr>`).join('');
+  const lanes = (E.lanes ?? []).length > 1 ? `<div style="font-size:12px;color:var(--mut);margin-top:8px">Carteras en paralelo: ${E.lanes.map((l) => `${esc(l.name ?? l.id)} ${l.totalReturnPct >= 0 ? '+' : ''}${nf(l.totalReturnPct)} %`).join(' · ')}</div>` : '';
+  $('exp').innerHTML = codeBox +
+    `<div style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:10px;font-size:13px"><div><div style="color:var(--mut)">Veredicto</div><b style="font-size:16px">${esc(E.verdict)}</b></div><div><div style="color:var(--mut)">Agente</div><b>${nf(E.returnPct)} %</b></div><div><div style="color:var(--mut)">Referencia pasiva</div><b>${nf(E.referencePct)} %</b></div><div><div style="color:var(--mut)">S&amp;P 500</div><b>${nf(E.spyPct)} %</b></div><div><div style="color:var(--mut)">Sesiones</div><b>${E.sessions}</b></div></div>` +
+    `<div style="font-size:13px;margin-bottom:8px">${esc(E.why)}</div>` +
+    `<div style="overflow-x:auto"><table style="width:100%;font-size:13px;border-collapse:collapse"><tbody>${rows}</tbody></table></div>${lanes}` +
+    `<ul style="color:var(--mut);font-size:12px;margin:10px 0 0 18px;padding:0">${(E.caveats ?? []).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
+}
 function renderCalib(C) {
   const card = $('calCard');
   if (!C || !C.available) { card.style.display = 'none'; return; }
@@ -897,7 +924,7 @@ async function loadStatic() {
     eqChart.data.labels = []; eqChart.data.datasets.forEach(d => d.data = []);
     s.curve.forEach(addPoint); eqChart.update();
     renderPortfolio(s.portfolio); renderRisk(s.risk, s.portfolio); renderMarket(s.quotes, s.market);
-    renderOrders(s.orders, s.events); renderPending(s.pending); renderAgentLog(s.agentLog); renderCoverage(s.analysis); loadOpps(); renderScore(s.scorecard); renderBanner(s); renderDaily(s.daily); renderMacro(s.macro); renderPerf(s.performance); renderJournal(s.journal); renderMandate(s.mandate); renderCalib(s.calibration); loadLanes(); if (!BT) loadBacktest();
+    renderOrders(s.orders, s.events); renderPending(s.pending); renderAgentLog(s.agentLog); renderCoverage(s.analysis); loadOpps(); renderScore(s.scorecard); renderBanner(s); renderDaily(s.daily); renderMacro(s.macro); renderPerf(s.performance); renderJournal(s.journal); renderMandate(s.mandate); renderCalib(s.calibration); try { renderExperiment(s.experiment); } catch (e) { console.error(e); } loadLanes(); if (!BT) loadBacktest();
     $('live').textContent = '● publicado ' + ago(s.updatedAt); $('live').className = (Date.now() - s.updatedAt < 3 * 3600e3 ? 'up' : 'down');
   };
   await refresh();
