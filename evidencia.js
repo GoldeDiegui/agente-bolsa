@@ -13,6 +13,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { M, defaults } from './mandato.js';
+import { freezeCalibration } from './experimento.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const CALIB_FILE = process.env.CALIB_FILE || path.join(path.dirname(process.env.DATA_FILE || path.join(__dirname, 'data', 'state.json')), 'calibracion.json');
@@ -40,6 +41,7 @@ export function calibStatus() {
   const ageDays = d.generatedAt ? (Date.now() - d.generatedAt) / DAY : Infinity;
   const maxAge = M.calibracion?.maxAntiguedadDias ?? 75;
   if (M.calibracion?.usar === false) return { available: true, usable: false, ageDays, why: 'desactivada en el mandato (calibracion.usar)' };
+  if (freezeCalibration()) return { available: true, usable: true, ageDays, frozen: true, why: 'congelada para el experimento (no caduca ni se renueva)' };
   if (!(ageDays <= maxAge)) return { available: true, usable: false, ageDays, why: `caducada (${Math.round(ageDays)} días; máximo ${maxAge})` };
   return { available: true, usable: true, ageDays };
 }

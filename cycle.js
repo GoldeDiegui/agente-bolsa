@@ -15,6 +15,10 @@ import { performanceReport } from './performance.js';
 import { mandateInfo } from './mandato.js';
 import { calibSummary } from './evidencia.js';
 import { runLanes, exportLanes } from './carteras.js';
+import { experimentReport, loadConfig as experimentConfig } from './experimento.js';
+import { indexReturn } from './performance.js';
+import { getIndexSeries } from './technicals.js';
+import { getDailyEquity, getJournalRaw } from './portfolio.js';
 for (const w of mandateInfo().warnings) console.log(`::warning title=mandato.json::${w}`); // aparece como aviso amarillo en Actions
 import { journalReport, refreshPostExit, recentClosedSymbols, refreshTheses } from './journal.js';
 import { refreshVolatility, refreshRegime, regimeSummary } from './volatility.js';
@@ -112,6 +116,16 @@ try {
   process.exitCode = 1;
 }
 
+function experimentSafe() {
+  try {
+    const cfg = experimentConfig();
+    const startDay = cfg ? Math.floor(Date.parse(cfg.inicio + 'T00:00:00Z') / 86400e3) : 0;
+    const indexReturns = {};
+    for (const k of Object.keys(cfg?.referencia ?? {})) indexReturns[k] = indexReturn(getIndexSeries(k), startDay);
+    return experimentReport({ perf: performanceReport(), journal: getJournalRaw(), lanes: lanesResult, indexReturns, daily: getDailyEquity() });
+  } catch (e) { console.error('Experimento:', e.message); return { enabled: false, error: e.message }; }
+}
+
 // ---------- exportación para la web de solo lectura ----------
 function exportSite() {
   const s = getSummary();
@@ -151,7 +165,7 @@ function exportSite() {
     updatedAt: now, mode, agentMode: agentMode(), agentEnabled: true,
     markets: Object.fromEntries(Object.keys(MARKETS).map((k) => [k, { open: marketClock(k, now).open, schedule: scheduleText(k) }])),
     quotes: getAllQuotes().filter((q) => q.price != null).map((q) => ({ symbol: q.symbol, name: q.name, sector: q.sector, market: q.market, currency: q.currency, price: q.price, priceNative: q.priceNative, changePct: q.changePct, source: q.source })),
-    market: marketStats(), analysis: analysisCoverage(), portfolio: s, risk: getRisk(), regime: regimeSummary(), macro: macroSummary(), daily: dailySummary(), performance: performanceReport(), journal: journalReport(), mandate: mandateInfo(), calibration: calibSummary(),
+    market: marketStats(), analysis: analysisCoverage(), portfolio: s, risk: getRisk(), regime: regimeSummary(), macro: macroSummary(), daily: dailySummary(), performance: performanceReport(), journal: journalReport(), mandate: mandateInfo(), calibration: calibSummary(), experiment: experimentSafe(),
     orders: getOrders().slice(0, 300), events: getEvents().slice(0, 100), pending: getPending(),
     curve: curve.filter((_, i) => i % step === 0 || i === curve.length - 1),
     agentLog: getAgentLog(), scorecard: scoreSummary(), opportunities, analyses, data: fundamentalsStats(),

@@ -1,0 +1,17 @@
+{
+  "_ayuda": "Experimento: el agente opera todo un año con el código congelado y se evalúa con criterios fijados de antemano. NO cambies esto después de la fecha de congelación: cualquier cambio queda registrado en la web como contaminación del experimento.",
+  "nombre": "Experimento 2027",
+  "inicio": "2027-01-01",
+  "congelacion": "2026-12-31",
+  "congelarCalibracion": true,
+  "referencia": { "S&P 500": 0.75, "IBEX 35": 0.25 },
+  "minSesionesParaEvaluar": 120,
+  "criterios": {
+    "excesoMinPct": 0,
+    "caidaMaxVsReferencia": 1.0,
+    "alfaTMin": 2,
+    "tesisCompletaMinPct": 90,
+    "rotacionAnualMaxPct": 400,
+    "costesMaxPctCapital": 3
+  }
+}

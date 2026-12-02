@@ -10,6 +10,7 @@
 // Reglas anti-sobreajuste: un ajuste solo se propone si (a) la evidencia es significativa (t ≥ 2 con una observación por fecha, no por valor, para
 // no contar dos veces lo mismo), (b) el signo coincide en las dos mitades del periodo, (c) el efecto es material, y (d) el parámetro cambia poco (valores
 // acotados en evidencia.js). Si no se cumple, no hay ajuste y el gestor usa los valores del mandato.
+import { freezeCalibration } from './experimento.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -296,8 +297,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   const markets = arg('markets', 'S&P 500,IBEX 35').split(',').map((s) => s.trim());
   const res = await runCalibration({ markets, years: Number(arg('years', 10)), maxSymbols: Number(arg('max-symbols', Infinity)), noFundamentals: process.argv.includes('--no-fundamentals'), log: (m) => console.log(m) });
   if (Object.values(res.markets).every((m) => m.error)) { console.error('::error::ningún mercado se pudo calibrar'); process.exit(1); }
-  const dataFile = arg('out-data', path.join(path.dirname(process.env.DATA_FILE || path.join(__dirname, 'data', 'state.json')), 'calibracion.json'));
-  const siteFile = arg('out-site', path.join(process.env.SITE_DIR || path.join(__dirname, 'site'), 'calibracion.json'));
+  // Durante el experimento la calibración vigente no se toca: la nueva se guarda como «candidata» solo para consultarla (--force la aplica)
+  const frozen = freezeCalibration() && !process.argv.includes('--force');
+  const dataFile = arg('out-data', path.join(path.dirname(process.env.DATA_FILE || path.join(__dirname, 'data', 'state.json')), frozen ? 'calibracion-candidata.json' : 'calibracion.json'));
+  const siteFile = arg('out-site', path.join(process.env.SITE_DIR || path.join(__dirname, 'site'), frozen ? 'calibracion-candidata.json' : 'calibracion.json'));
+  if (frozen) console.log('Experimento en curso: la calibración vigente queda congelada; la nueva se guarda como candidata y NO se aplica.');
   // el fichero de datos incluye los perfiles por valor (los lee el gestor); el de la web no (pesa mucho)
   fs.mkdirSync(path.dirname(dataFile), { recursive: true });
   fs.writeFileSync(dataFile, JSON.stringify(res));
