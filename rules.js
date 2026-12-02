@@ -2,7 +2,7 @@
 // Decide con análisis fundamental (valoración frente al sector, crecimiento, calidad, analistas, resultados y titulares)
 // y con gestión de riesgo (stop-loss, toma de beneficios, límite de concentración).
 import { UNIVERSE, getAllQuotes, getQuote, getHistory, isValid } from './market.js';
-import { placeOrder, getSummary, getRisk, getOrders, addLimitOrder, cancelLimitOrder, getPending, canTrade, eventsFresh } from './portfolio.js';
+import { placeOrder, getJournalRaw, getSummary, getRisk, getOrders, addLimitOrder, cancelLimitOrder, getPending, canTrade, eventsFresh } from './portfolio.js';
 import { openMarkets, ENFORCE } from './hours.js';
 import { analyze, analysisText, rank, analysisCoverage, thesisLine, worstLine } from './analysis.js';
 import { fundamentalsStats, hasFinnhub } from './fundamentals.js';
@@ -46,6 +46,9 @@ function inCooldown(symbol) {
   const days = /^Stop-loss/i.test(o.reason) ? M.compras.cooldownAfterStopDays : M.compras.cooldownAfterSellDays;
   return Date.now() - o.t < days * DAY_MS;
 }
+// Estado de la tesis de una posición abierta (intacta / debilitada / rota), según el diario de tesis
+const thesisHealth = (symbol) => getJournalRaw().find((t) => t.symbol === symbol && t.status === 'open')?.thesis?.health?.status ?? null;
+const posReasons = (a) => (a?.reasons ?? []).filter((r) => r.type === 'pos').length;
 const rotationsToday = () => getOrders().filter((o) => o.side === 'sell' && o.reason.startsWith('Rotación') && Date.now() - o.t < DAY_MS).length;
 const lastRotationBuyAt = (symbol) => getOrders().find((o) => o.symbol === symbol && o.side === 'buy' && o.reason.startsWith('Rotación'))?.t ?? 0;
 // Una caída enorme hasta ~1/k del coste (k = 2, 3, 4, 5, 10…) puede ser un split sin ajustar y no una pérdida real
@@ -138,7 +141,7 @@ export function autonomousReview() {
       const a = analyze(q.symbol);
       const trend = trendPct(q.symbol);
       if (!ready) { const g = regimeGate(q.market, null); if (!g.ok) { regimeBlocked++; return null; } return { ...q, a: null, trend, mult: g.mult, pick: trend + q.changePct * 0.5 }; }
-      const ok = a && a.verdict === 'Atractiva' && !a.eventRisk && a.confidence >= MIN_CONFIDENCE();
+      const ok = a && a.verdict === 'Atractiva' && !a.eventRisk && a.confidence >= MIN_CONFIDENCE() && posReasons(a) >= M.compras.minPositiveReasons;
       if (!ok) return null;
       const g = regimeGate(q.market, a.score);
       if (!g.ok) { regimeBlocked++; return null; }
@@ -183,7 +186,7 @@ export function autonomousReview() {
     const rotCands = getAllQuotes()
       .filter((q) => q.symbol !== 'SPY' && q.price != null && Date.now() - q.ts < FRESH_MS && !held[q.symbol] && allowedByMandate(q).ok && canTrade(q.symbol) && !sold.has(q.symbol) && !inCooldown(q.symbol) && !tooExtended(q) && q.changePct < M.compras.maxDayRisePct && q.changePct > -M.compras.maxDayFallPct)
       .map((q) => ({ q, a: analyze(q.symbol) }))
-      .filter(({ a }) => a && a.verdict === 'Atractiva' && !a.eventRisk && a.confidence >= MIN_CONFIDENCE())
+      .filter(({ a }) => a && a.verdict === 'Atractiva' && !a.eventRisk && a.confidence >= MIN_CONFIDENCE() && posReasons(a) >= M.compras.minPositiveReasons)
       .filter(({ q, a }) => { const ok = regimeGate(q.market, a.score).ok; if (!ok) regimeBlocked++; return ok; })
       .sort((x, y) => y.a.score - x.a.score);
     if (weak.length) rotationNote = ` Posición más débil: ${weak[0].p.symbol} ${weak[0].a.score}/100; solo se rota si una candidata la supera en ${ROTATION_GAP()}+ puntos.`;
@@ -191,6 +194,7 @@ export function autonomousReview() {
     outer: for (const c of rotCands) {
       for (const w of weak) {
         if (c.a.score - w.a.score < ROTATION_GAP()) break; // `weak` va de menor a mayor puntuación: las siguientes tendrían aún menos ventaja
+        if (thesisHealth(w.p.symbol) === 'intacta' && c.a.score - w.a.score < ROTATION_GAP() + M.rotacion.intactExtraGap) continue; // no se abandona una tesis intacta por poca ventaja
         const sectorAfter = (sectorW[c.q.sector] ?? 0) - (w.p.sector === c.q.sector ? w.p.weightPct : 0);
         if (sectorAfter >= ROTATION_SECTOR_MAX()) continue;
         pair = { c, w }; break outer;

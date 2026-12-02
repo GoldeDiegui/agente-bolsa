@@ -145,7 +145,11 @@ function valuation(u, m) {
     const b = benchmark(u, metric);
     if (!b) { reasons.push({ type: 'info', text: `${label} ${fmt(value)} (sin referencia suficiente del sector)` }); return; }
     const r = value / b.value;
-    parts.push({ s: lin(r, REL), w });
+    // Un múltiplo muy por debajo del sector suele ser beneficios en máximo de ciclo, un dato atípico o una empresa en apuros: el estudio histórico de la SEC
+    // muestra que lo más «barato» no rinde más. No se premia por encima de lo que vale estar un 10 % por debajo de la mediana.
+    const trap = r < 0.45;
+    parts.push({ s: trap ? Math.min(lin(r, REL), lin(0.9, REL)) : lin(r, REL), w });
+    if (trap) reasons.push({ type: 'info', text: `${label} extremadamente bajo (${sgn((r - 1) * 100, 0)} % sobre la mediana): posible beneficio en máximo de ciclo o dato atípico; no se premia como ganga`, short: `${label} anormalmente bajo (posible trampa de valor)` });
     reasons.push({ type: r <= 0.9 ? 'pos' : r >= 1.25 ? 'neg' : 'info', text: `${label} ${fmt(value)} frente a una mediana de ${fmt(b.value)} en ${b.scope}: ${sgn((r - 1) * 100, 0)} %`, short: `${label} ${fmt(value)} vs mediana ${fmt(b.value)} (${sgn((r - 1) * 100, 0)} %)` });
   };
   const lossMaking = m.pe != null && m.pe <= 0;

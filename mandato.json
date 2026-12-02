@@ -58,7 +58,8 @@
     "maxExistingWeightPct": 15,
     "cooldownAfterStopDays": 10,
     "cooldownAfterSellDays": 3,
-    "minOrderPct": 1
+    "minOrderPct": 1,
+    "minPositiveReasons": 3
   },
   "veredictos": {
     "attractiveMin": 66,
@@ -75,9 +76,13 @@
     "gap": 12,
     "minHoldDays": 3,
     "maxPerDay": 2,
-    "sectorMaxPct": 35
+    "sectorMaxPct": 35,
+    "intactExtraGap": 8
   },
-  "calibracion": { "usar": true, "maxAntiguedadDias": 75 },
+  "calibracion": {
+    "usar": true,
+    "maxAntiguedadDias": 75
+  },
   "analisis": {
     "minCoverage": 0.35,
     "allowMomentumOnly": false

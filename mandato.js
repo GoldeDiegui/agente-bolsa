@@ -70,6 +70,7 @@ export const SCHEMA = [
   N('compras.maxExistingWeightPct', 15, 1, 100, 'No añade a un valor que ya pesa más de este %'),
   N('compras.cooldownAfterStopDays', 10, 0, 90, 'Tras un stop-loss no vuelve a comprar ese valor en estos días (0 = sin pausa)'),
   N('compras.cooldownAfterSellDays', 3, 0, 90, 'Tras cualquier otra venta (rotación, tesis, beneficios) no lo recompra en estos días'),
+  N('compras.minPositiveReasons', 3, 0, 20, 'La tesis de compra debe tener al menos este número de argumentos a favor'),
   N('compras.minOrderPct', 1, 0, 20, 'Una compra debe valer al menos este % del patrimonio (evita compras de 1 o 2 acciones)'),
   // veredictos
   N('veredictos.attractiveMin', 66, 40, 95, 'Puntuación mínima para «Atractiva»'),
@@ -85,6 +86,7 @@ export const SCHEMA = [
   N('rotacion.minHoldDays', 3, 0, 60, 'Una posición comprada por rotación no rota en estos días'),
   N('rotacion.maxPerDay', 2, 0, 20, 'Rotaciones máximas en 24 h (0 = desactivada)'),
   N('rotacion.sectorMaxPct', 35, 10, 100, 'La rotación no deja un sector por encima de este %'),
+  N('rotacion.intactExtraGap', 8, 0, 60, 'Si la tesis de la posición sigue intacta, la candidata debe superarla en estos puntos más'),
   // análisis
   // calibración histórica
   B('calibracion.usar', true, 'Usa los ajustes que salen del estudio histórico de ~10 años (calibracion.json, mensual). false = parámetros fijos del mandato'),
