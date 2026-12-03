@@ -82,7 +82,9 @@ export function restore(copiasDir, estadoDir, which = 'ultima', now = Date.now()
   let kind = 'diarias', date = which;
   if (!which || which === 'ultima') date = daily[daily.length - 1];
   if (!date) throw new Error('No hay copias diarias.');
-  if (!daily.includes(date)) { if (weekly.includes(date)) kind = 'semanales'; else throw new Error(`No existe copia de ${date}. Diarias disponibles: ${daily.join(', ') || 'ninguna'}; semanales: ${weekly.join(', ') || 'ninguna'}.`); }
+  const reinicios = fs.existsSync(path.join(copiasDir, 'reinicios')) ? fs.readdirSync(path.join(copiasDir, 'reinicios')).sort() : [];
+  if (reinicios.includes(date)) kind = 'reinicios';
+  else if (!daily.includes(date)) { if (weekly.includes(date)) kind = 'semanales'; else throw new Error(`No existe copia de ${date}. Reinicios: ${reinicios.join(', ') || 'ninguno'}. Diarias disponibles: ${daily.join(', ') || 'ninguna'}; semanales: ${weekly.join(', ') || 'ninguna'}.`); }
   const src = path.join(copiasDir, kind, date), data = path.join(estadoDir, 'data');
   if (!fs.existsSync(path.join(src, 'state.json.gz'))) throw new Error('La copia no contiene state.json.gz');
   // se comprueba la copia antes de tocar nada
@@ -91,10 +93,13 @@ export function restore(copiasDir, estadoDir, which = 'ultima', now = Date.now()
   // guardar lo que hay ahora por si la restauración fue un error
   const prevDir = path.join(copiasDir, 'previas', dayKey(now) + '-' + new Date(now).toISOString().slice(11, 16).replace(':', ''));
   for (const f of [...DAILY_FILES]) { const cur = path.join(data, f); if (fs.existsSync(cur)) gz(cur, path.join(prevDir, f + '.gz')); }
+  const curLanes = path.join(data, 'carteras');
+  if (fs.existsSync(curLanes)) for (const f of fs.readdirSync(curLanes)) if (/^[a-z0-9-]+\.json$/.test(f)) gz(path.join(curLanes, f), path.join(prevDir, 'carteras', f + '.gz'));
   const prevs = fs.existsSync(path.join(copiasDir, 'previas')) ? fs.readdirSync(path.join(copiasDir, 'previas')).sort() : [];
   for (const d of prevs.slice(0, Math.max(0, prevs.length - 10))) fs.rmSync(path.join(copiasDir, 'previas', d), { recursive: true, force: true });
   const restored = [];
   for (const f of fs.readdirSync(src)) if (f.endsWith('.json.gz')) { gunzip(path.join(src, f), path.join(data, f.slice(0, -3))); restored.push(f.slice(0, -3)); }
+  fs.rmSync(path.join(data, 'ordenes-iniciales.json'), { force: true }); // no se vuelven a aplicar las órdenes iniciales de un reinicio sobre una copia restaurada
   const lsrc = path.join(src, 'carteras');
   if (fs.existsSync(lsrc)) for (const f of fs.readdirSync(lsrc)) if (/^[a-z0-9-]+\.json\.gz$/.test(f)) { gunzip(path.join(lsrc, f), path.join(data, 'carteras', f.slice(0, -3))); restored.push('carteras/' + f.slice(0, -3)); }
   return { ok: true, kind, date, restored, ...info };
@@ -122,7 +127,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
       for (const w of r.warnings ?? []) console.log('::warning::' + w);
     } else if (cmd === 'restaurar') {
       const r = restore(path.resolve(a), path.resolve(b), c);
-      console.log(`Restaurada la copia ${r.kind === 'diarias' ? 'diaria' : 'semanal'} de ${r.date}: ${r.restored.join(', ')} · ${r.orders} operaciones, ${r.positions} posiciones, patrimonio ${r.equity} US$`);
+      console.log(`Restaurada la copia ${{ diarias: 'diaria', semanales: 'semanal', reinicios: 'previa a un reinicio' }[r.kind]} de ${r.date}: ${r.restored.join(', ')} · ${r.orders} operaciones, ${r.positions} posiciones, patrimonio ${r.equity} US$`);
     } else { console.error('Uso: node copias.js copiar <estado> <copias> | restaurar <copias> <estado> [fecha]'); process.exit(2); }
   } catch (e) { console.error('::error::' + e.message); process.exit(1); }
 }

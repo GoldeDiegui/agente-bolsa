@@ -24,3 +24,13 @@ Veredictos: *Superado* (todo se cumple), *Prometedor, no concluyente* (rinde má
 
 ## Lectura honesta
 Un año son pocos datos. Una ventaja real de varios puntos anuales rara vez se distingue del azar con 250 sesiones, así que «no concluyente» es el resultado más probable y no significa que falle. Que el agente gane o pierda en 2027 dice poco por sí solo; lo que se mide es también el proceso (tesis, rotación, costes) y la comparación con las carteras en paralelo.
+
+## Cómo se reinicia la cartera (1 de enero)
+Actions → «Reiniciar cartera» → Run workflow:
+- confirmar: `REINICIAR`
+- ordenes: `AAPL 10; SAN.MC 5%; MSFT 2,5%` (acciones, o % del capital inicial; vacío = el gestor decide solo)
+- lanes: `si` para que las carteras paralelas partan de las mismas órdenes (recomendado, comparación limpia).
+
+Qué hace: guarda una copia completa (rama copias, carpeta reinicios/AAAA-MM-DD-HHMM, no se borra), deja todas las carteras con el capital del mandato y programa las órdenes, que se ejecutan una vez en el primer ciclo con el mercado abierto de cada valor, antes de que el gestor decida. No toca el marcador de aciertos, la calibración ni el registro del experimento.
+El 1 de enero de 2027 es viernes y festivo: las órdenes se ejecutarán el primer día hábil, el lunes 4 de enero. El reinicio puede lanzarse el 31-dic o el 1-ene.
+Volver atrás: Actions → «Restaurar copia» → fecha = el nombre de la carpeta de reinicios.

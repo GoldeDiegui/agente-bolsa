@@ -340,6 +340,10 @@ export const getOrders = () => state.orders.slice().reverse();
 export const getEquityCurve = () => state.equityCurve;
 export const getDailyEquity = () => state.dailyEquity;
 export const getStartTime = () => state.startT;
+// Marcas persistentes de la cartera activa (p. ej. qué órdenes iniciales de un reinicio ya se ejecutaron)
+export const getFlags = () => (state.flags ??= {});
+export const saveFlags = () => saveSoon();
+export const getInitialCash = () => INITIAL_CASH;
 export const getOrdersChrono = () => state.orders;       // de la más antigua a la más reciente
 export const getEventsChrono = () => state.events;
 

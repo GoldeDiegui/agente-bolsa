@@ -1,4 +1,5 @@
 // Agente gestor: usa la API de Claude con herramientas para consultar el mercado y operar la cartera virtual.
+import { applyInitialOrders } from './inicio.js';
 import { getAllQuotes, getQuote, getHistory } from './market.js';
 import { placeOrder, getSummary, getRisk, getOrders, addLimitOrder, getPending, INITIAL_CASH } from './portfolio.js';
 import { analyze, rank } from './analysis.js';
@@ -199,6 +200,7 @@ export async function chat(userText, onToolEvent, onReview) {
 
 // Revisión autónoma periódica de la cartera (sin tocar el historial del chat).
 export async function autonomousReview(onToolEvent) {
+  try { applyInitialOrders(); } catch (e) { console.error('Órdenes iniciales:', e.message); }
   if (!client) return ruleReview();
   const prompt = 'Revisión periódica autónoma: analiza el mercado, la cartera y el riesgo. Si ves oportunidades o desequilibrios, ejecuta las operaciones que consideres razonables (con motivo) y, si no, mantén. Termina con un resumen breve de 2-4 frases de lo que has decidido y por qué.';
   return runAgent([{ role: 'user', content: prompt }], onToolEvent);
