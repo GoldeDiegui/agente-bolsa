@@ -2,6 +2,7 @@
 // Decide con análisis fundamental (valoración frente al sector, crecimiento, calidad, analistas, resultados y titulares)
 // y con gestión de riesgo (stop-loss, toma de beneficios, límite de concentración).
 import { UNIVERSE, getAllQuotes, getQuote, getHistory, isValid } from './market.js';
+import { costsFor } from './costs.js';
 import { placeOrder, getJournalRaw, getSummary, getRisk, getOrders, addLimitOrder, cancelLimitOrder, getPending, canTrade, eventsFresh } from './portfolio.js';
 import { openMarkets, ENFORCE } from './hours.js';
 import { analyze, analysisText, rank, analysisCoverage, thesisLine, worstLine } from './analysis.js';
@@ -49,6 +50,17 @@ function inCooldown(symbol) {
 // Estado de la tesis de una posición abierta (intacta / debilitada / rota), según el diario de tesis
 const thesisHealth = (symbol) => getJournalRaw().find((t) => t.symbol === symbol && t.status === 'open')?.thesis?.health?.status ?? null;
 const posReasons = (a) => (a?.reasons ?? []).filter((r) => r.type === 'pos').length;
+// Coste estimado de una rotación (vender la posición y comprar la candidata con el mismo importe), en % de la posición:
+// comisiones, divisa, impuesto sobre transacciones financieras y deslizamiento de las dos patas
+function rotationCostPct(w, c) {
+  try {
+    const qs = getQuote(w.p.symbol); if (!qs?.price || !c.q.price) return null;
+    const sell = costsFor({ symbol: w.p.symbol, side: 'sell', shares: w.p.shares, q: qs });
+    const notional = qs.price * (sell.shares ?? w.p.shares);
+    const buy = costsFor({ symbol: c.q.symbol, side: 'buy', shares: Math.max(1, Math.floor(notional / c.q.price)), q: c.q });
+    return ((sell.total + sell.slip + buy.total + buy.slip) / notional) * 100;
+  } catch { return null; }
+}
 const rotationsToday = () => getOrders().filter((o) => o.side === 'sell' && o.reason.startsWith('Rotación') && Date.now() - o.t < DAY_MS).length;
 const lastRotationBuyAt = (symbol) => getOrders().find((o) => o.symbol === symbol && o.side === 'buy' && o.reason.startsWith('Rotación'))?.t ?? 0;
 // Una caída enorme hasta ~1/k del coste (k = 2, 3, 4, 5, 10…) puede ser un split sin ajustar y no una pérdida real
@@ -195,6 +207,11 @@ export function autonomousReview() {
       for (const w of weak) {
         if (c.a.score - w.a.score < ROTATION_GAP()) break; // `weak` va de menor a mayor puntuación: las siguientes tendrían aún menos ventaja
         if (thesisHealth(w.p.symbol) === 'intacta' && c.a.score - w.a.score < ROTATION_GAP() + M.rotacion.intactExtraGap) continue; // no se abandona una tesis intacta por poca ventaja
+        const costPct = rotationCostPct(w, c);
+        if (costPct != null) {
+          if (costPct > M.rotacion.maxCostPct) continue; // rotar costaría demasiado
+          if (c.a.score - w.a.score < ROTATION_GAP() + (costPct / 0.1) * M.rotacion.costPointsPer01Pct) continue; // la ventaja debe cubrir con holgura el coste
+        }
         const sectorAfter = (sectorW[c.q.sector] ?? 0) - (w.p.sector === c.q.sector ? w.p.weightPct : 0);
         if (sectorAfter >= ROTATION_SECTOR_MAX()) continue;
         pair = { c, w }; break outer;

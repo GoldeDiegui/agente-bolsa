@@ -86,6 +86,8 @@ export const SCHEMA = [
   N('rotacion.minHoldDays', 3, 0, 60, 'Una posición comprada por rotación no rota en estos días'),
   N('rotacion.maxPerDay', 2, 0, 20, 'Rotaciones máximas en 24 h (0 = desactivada)'),
   N('rotacion.sectorMaxPct', 35, 10, 100, 'La rotación no deja un sector por encima de este %'),
+  N('rotacion.costPointsPer01Pct', 1, 0, 20, 'Puntos extra de ventaja exigidos por cada 0,1 % de coste de la rotación (vender + comprar: comisión, divisa, impuesto, deslizamiento)'),
+  N('rotacion.maxCostPct', 1.5, 0.1, 10, 'No se rota si el coste estimado de vender y comprar supera este % de la posición'),
   N('rotacion.intactExtraGap', 8, 0, 60, 'Si la tesis de la posición sigue intacta, la candidata debe superarla en estos puntos más'),
   // análisis
   // calibración histórica
