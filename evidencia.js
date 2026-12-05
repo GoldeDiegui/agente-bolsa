@@ -20,15 +20,29 @@ export const CALIB_FILE = process.env.CALIB_FILE || path.join(path.dirname(proce
 const DAY = 86400e3;
 const DEF = defaults();
 
-let cache = { mtime: 0, data: null, hash: 'none' };
-function load() {
+const caches = new Map(); // fichero → { mtime, data, hash }
+function loadFile(file) {
+  let c = caches.get(file);
   try {
-    const st = fs.statSync(CALIB_FILE);
-    if (st.mtimeMs === cache.mtime) return cache.data;
-    const raw = fs.readFileSync(CALIB_FILE, 'utf8');
+    const st = fs.statSync(file);
+    if (c && st.mtimeMs === c.mtime) return c;
+    const raw = fs.readFileSync(file, 'utf8');
     const data = JSON.parse(raw);
-    cache = { mtime: st.mtimeMs, data: data && typeof data === 'object' ? data : null, hash: crypto.createHash('sha1').update(raw).digest('hex').slice(0, 8) };
-  } catch { cache = { mtime: 0, data: null, hash: 'none' }; }
+    c = { mtime: st.mtimeMs, data: data && typeof data === 'object' ? data : null, hash: crypto.createHash('sha1').update(raw).digest('hex').slice(0, 8) };
+  } catch { c = { mtime: 0, data: null, hash: 'none' }; }
+  caches.set(file, c);
+  return c;
+}
+const CAND_FILE = path.join(path.dirname(CALIB_FILE), 'calibracion-candidata.json');
+// Calibración vigente: la del fichero principal; una cartera con calibracion.continua usa la más reciente de las dos (principal o candidata)
+let cache = { data: null, hash: 'none' };
+function load() {
+  const main = loadFile(CALIB_FILE);
+  cache = main;
+  if (M.calibracion?.continua) {
+    const cand = loadFile(CAND_FILE);
+    if (cand.data?.markets && (!main.data?.markets || (cand.data.generatedAt ?? 0) > (main.data.generatedAt ?? 0))) cache = cand;
+  }
   return cache.data;
 }
 
@@ -41,7 +55,7 @@ export function calibStatus() {
   const ageDays = d.generatedAt ? (Date.now() - d.generatedAt) / DAY : Infinity;
   const maxAge = M.calibracion?.maxAntiguedadDias ?? 75;
   if (M.calibracion?.usar === false) return { available: true, usable: false, ageDays, why: 'desactivada en el mandato (calibracion.usar)' };
-  if (freezeCalibration()) return { available: true, usable: true, ageDays, frozen: true, why: 'congelada para el experimento (no caduca ni se renueva)' };
+  if (freezeCalibration() && !M.calibracion?.continua) return { available: true, usable: true, ageDays, frozen: true, why: 'congelada para el experimento (no caduca ni se renueva)' };
   if (!(ageDays <= maxAge)) return { available: true, usable: false, ageDays, why: `caducada (${Math.round(ageDays)} días; máximo ${maxAge})` };
   return { available: true, usable: true, ageDays };
 }

@@ -92,6 +92,7 @@ export const SCHEMA = [
   // análisis
   // calibración histórica
   B('calibracion.usar', true, 'Usa los ajustes que salen del estudio histórico de ~10 años (calibracion.json, mensual). false = parámetros fijos del mandato'),
+  B('calibracion.continua', false, 'Usa siempre la calibración más reciente (también la «candidata» que durante un experimento no se aplica a la cartera principal)'),
   N('calibracion.maxAntiguedadDias', 75, 7, 365, 'Si la calibración tiene más días que esto, se ignora'),
   N('analisis.minCoverage', 0.35, 0, 1, 'Fracción del universo analizada antes de comprar o vender por tesis'),
   B('analisis.allowMomentumOnly', false, 'Sin datos fundamentales, permite comprar solo por tendencia'),
@@ -112,6 +113,12 @@ export const SCHEMA = [
   N('costes.slipCapBps', 100, 0, 2000, 'Techo del deslizamiento (puntos básicos)'),
   N('costes.divTaxUS', 15, 0, 50, 'Retención sobre dividendos de EE. UU. (%)'),
   N('costes.divTaxES', 19, 0, 50, 'Retención sobre dividendos españoles (%)'),
+  B('aprendizaje.activo', false, 'Aprende de sus errores de proceso: no vuelve a un valor o sector que acaba de saltar varios stops'),
+  N('aprendizaje.stopsParaVetar', 2, 1, 10, 'Stops-loss en un mismo valor, dentro de la ventana, tras los que se veta'),
+  N('aprendizaje.stopRepetidoDias', 60, 5, 365, 'Ventana (y duración del veto) en días para los stops repetidos de un valor'),
+  N('aprendizaje.sectorStops', 3, 2, 20, 'Stops-loss en un mismo sector, dentro de la ventana, tras los que se pausan las compras del sector'),
+  N('aprendizaje.sectorDias', 30, 5, 365, 'Ventana en días para contar los stops de un sector'),
+  N('aprendizaje.sectorVetoDias', 14, 1, 90, 'Días sin comprar un sector tras saltar sus stops'),
 ];
 
 // ---- utilidades ----

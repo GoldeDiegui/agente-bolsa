@@ -61,6 +61,22 @@ function rotationCostPct(w, c) {
     return ((sell.total + sell.slip + buy.total + buy.slip) / notional) * 100;
   } catch { return null; }
 }
+// Aprendizaje de errores de proceso (solo con aprendizaje.activo): un valor que ha saltado varios stops en poco tiempo, o un sector con muchos stops
+// recientes, queda vetado para nuevas compras durante un tiempo. Se deduce solo de las órdenes, sin estado propio.
+export function learnedBlock(symbol, sector) {
+  const A = M.aprendizaje;
+  if (!A?.activo) return null;
+  const now = Date.now(), DAYMS = 86400e3;
+  const stops = getOrders().filter((o) => o.side === 'sell' && /^Stop-loss/i.test(o.reason));
+  const own = stops.filter((o) => o.symbol === symbol && now - o.t < A.stopRepetidoDias * DAYMS);
+  if (own.length >= A.stopsParaVetar) return `${symbol} saltó ${own.length} stops en ${A.stopRepetidoDias} días`;
+  if (sector) {
+    const sec = stops.filter((o) => now - o.t < A.sectorDias * DAYMS && getQuote(o.symbol)?.sector === sector);
+    const last = sec[0]?.t ?? 0;
+    if (sec.length >= A.sectorStops && now - last < A.sectorVetoDias * DAYMS) return `${sector}: ${sec.length} stops en ${A.sectorDias} días`;
+  }
+  return null;
+}
 const rotationsToday = () => getOrders().filter((o) => o.side === 'sell' && o.reason.startsWith('Rotación') && Date.now() - o.t < DAY_MS).length;
 const lastRotationBuyAt = (symbol) => getOrders().find((o) => o.symbol === symbol && o.side === 'buy' && o.reason.startsWith('Rotación'))?.t ?? 0;
 // Una caída enorme hasta ~1/k del coste (k = 2, 3, 4, 5, 10…) puede ser un split sin ajustar y no una pérdida real
@@ -147,7 +163,7 @@ export function autonomousReview() {
 
   const FRESH_MS = 20 * 60 * 1000; // solo valores con precio reciente
   const candidates = !canBuy ? [] : getAllQuotes()
-    .filter((q) => q.symbol !== 'SPY' && q.price != null && Date.now() - q.ts < FRESH_MS && (held[q.symbol] ?? 0) < M.compras.maxExistingWeightPct && allowedByMandate(q).ok && canTrade(q.symbol) && !sold.has(q.symbol) && !inCooldown(q.symbol) && !tooExtended(q))
+    .filter((q) => q.symbol !== 'SPY' && q.price != null && Date.now() - q.ts < FRESH_MS && (held[q.symbol] ?? 0) < M.compras.maxExistingWeightPct && allowedByMandate(q).ok && canTrade(q.symbol) && !sold.has(q.symbol) && !inCooldown(q.symbol) && !learnedBlock(q.symbol, q.sector) && !tooExtended(q))
     .filter((q) => q.changePct < M.compras.maxDayRisePct && q.changePct > -M.compras.maxDayFallPct) // ni persigue saltos bruscos ni compra caídas fuertes del día
     .map((q) => {
       const a = analyze(q.symbol);
@@ -196,7 +212,7 @@ export function autonomousReview() {
       .filter(({ a }) => a && a.score != null && a.confidence >= MIN_CONFIDENCE())
       .sort((x, y) => x.a.score - y.a.score);
     const rotCands = getAllQuotes()
-      .filter((q) => q.symbol !== 'SPY' && q.price != null && Date.now() - q.ts < FRESH_MS && !held[q.symbol] && allowedByMandate(q).ok && canTrade(q.symbol) && !sold.has(q.symbol) && !inCooldown(q.symbol) && !tooExtended(q) && q.changePct < M.compras.maxDayRisePct && q.changePct > -M.compras.maxDayFallPct)
+      .filter((q) => q.symbol !== 'SPY' && q.price != null && Date.now() - q.ts < FRESH_MS && !held[q.symbol] && allowedByMandate(q).ok && canTrade(q.symbol) && !sold.has(q.symbol) && !inCooldown(q.symbol) && !learnedBlock(q.symbol, q.sector) && !tooExtended(q) && q.changePct < M.compras.maxDayRisePct && q.changePct > -M.compras.maxDayFallPct)
       .map((q) => ({ q, a: analyze(q.symbol) }))
       .filter(({ a }) => a && a.verdict === 'Atractiva' && !a.eventRisk && a.confidence >= MIN_CONFIDENCE() && posReasons(a) >= M.compras.minPositiveReasons)
       .filter(({ q, a }) => { const ok = regimeGate(q.market, a.score).ok; if (!ok) regimeBlocked++; return ok; })

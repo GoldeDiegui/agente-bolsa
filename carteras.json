@@ -61,6 +61,19 @@
           "usar": false
         }
       }
+    },
+    {
+      "id": "aprendiz",
+      "nombre": "Aprendiz",
+      "descripcion": "Como la principal, pero aprende: aplica siempre la calibración más reciente (aunque la principal esté congelada) y no vuelve a valores o sectores que acaban de saltar varios stops",
+      "mandato": {
+        "calibracion": {
+          "continua": true
+        },
+        "aprendizaje": {
+          "activo": true
+        }
+      }
     }
   ]
 }
