@@ -28,7 +28,8 @@
     "takeProfitSellPct": 50,
     "targetAtrPct": 2.5,
     "sizeMin": 0.5,
-    "sizeMax": 1.2
+    "sizeMax": 1.2,
+    "marketMaxPct": 65
   },
   "efectivo": {
     "floorPct": 15,
@@ -59,7 +60,8 @@
     "cooldownAfterStopDays": 10,
     "cooldownAfterSellDays": 3,
     "minOrderPct": 1,
-    "minPositiveReasons": 3
+    "minPositiveReasons": 3,
+    "addMinDays": 5
   },
   "veredictos": {
     "attractiveMin": 66,

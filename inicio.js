@@ -27,6 +27,15 @@ export function parseOrders(text) {
   return out;
 }
 
+// Valores de las órdenes iniciales aún sin ejecutar: el ciclo debe refrescar su precio aunque no estén en cartera ni sean candidatos
+export function pendingInitialSymbols(now = Date.now()) {
+  try {
+    const cfg = JSON.parse(fs.readFileSync(INITIAL_ORDERS_FILE, 'utf8'));
+    if (!cfg?.orders || now > cfg.t + EXPIRE_MS) return [];
+    return [...new Set(cfg.orders.map((o) => o.symbol))];
+  } catch { return []; }
+}
+
 export function applyInitialOrders(now = Date.now()) {
   let cfg; try { cfg = JSON.parse(fs.readFileSync(INITIAL_ORDERS_FILE, 'utf8')); } catch { return null; }
   if (!cfg?.id || !Array.isArray(cfg.orders)) return null;

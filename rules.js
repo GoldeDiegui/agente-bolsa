@@ -159,11 +159,13 @@ export function autonomousReview() {
   const sectorW = {};
   for (const p of sum.positions) sectorW[p.sector] = (sectorW[p.sector] ?? 0) + p.weightPct;
   const held = Object.fromEntries(sum.positions.map((p) => [p.symbol, p.weightPct]));
+  const marketW = {};
+  for (const p of sum.positions) { const mk = getQuote(p.symbol)?.market; if (mk) marketW[mk] = (marketW[mk] ?? 0) + p.weightPct; }
   const canBuy = ready || ALLOW_MOMENTUM_ONLY();
 
   const FRESH_MS = 20 * 60 * 1000; // solo valores con precio reciente
   const candidates = !canBuy ? [] : getAllQuotes()
-    .filter((q) => q.symbol !== 'SPY' && q.price != null && Date.now() - q.ts < FRESH_MS && (held[q.symbol] ?? 0) < M.compras.maxExistingWeightPct && allowedByMandate(q).ok && canTrade(q.symbol) && !sold.has(q.symbol) && !inCooldown(q.symbol) && !learnedBlock(q.symbol, q.sector) && !tooExtended(q))
+    .filter((q) => q.symbol !== 'SPY' && q.price != null && Date.now() - q.ts < FRESH_MS && (held[q.symbol] ?? 0) < M.compras.maxExistingWeightPct && (!held[q.symbol] || Date.now() - lastBuyAt(q.symbol) >= M.compras.addMinDays * 86400e3) && allowedByMandate(q).ok && canTrade(q.symbol) && !sold.has(q.symbol) && !inCooldown(q.symbol) && !learnedBlock(q.symbol, q.sector) && !tooExtended(q))
     .filter((q) => q.changePct < M.compras.maxDayRisePct && q.changePct > -M.compras.maxDayFallPct) // ni persigue saltos bruscos ni compra caídas fuertes del día
     .map((q) => {
       const a = analyze(q.symbol);
@@ -183,10 +185,13 @@ export function autonomousReview() {
     const c = candidates.shift();
     const s = getSummary();
     if (M.riesgo.maxPositions > 0 && !held[c.symbol] && s.positions.length >= M.riesgo.maxPositions) { mandateBlocked = `límite de ${M.riesgo.maxPositions} posiciones alcanzado`; break; }
+    if ((marketW[c.market] ?? 0) >= M.riesgo.marketMaxPct) { mandateBlocked = `${c.market} ya pesa ${(marketW[c.market] ?? 0).toFixed(0)} % (máximo ${M.riesgo.marketMaxPct} %)`; continue; }
     if ((sectorW[c.sector] ?? 0) >= M.riesgo.sectorMaxPct) { mandateBlocked = `sector ${c.sector} en el máximo del ${M.riesgo.sectorMaxPct} %`; continue; }
     const spendable = s.cash - (s.equity * CASH_FLOOR_PCT) / 100;
     const conviction = c.a ? clamp((c.a.score - M.compras.convictionFloorScore) / M.compras.convictionSpan, 0, 1) : 0.3;
-    const budget = Math.min((s.equity * ENTRY_PCT() * (0.6 + 0.8 * conviction) * c.mult * sizeFactor(c.symbol)) / 100, spendable);
+    const room1 = ((M.compras.maxExistingWeightPct - (held[c.symbol] ?? 0)) * s.equity) / 100; // una posición nunca pasa del peso máximo al añadir
+    const roomMk = ((M.riesgo.marketMaxPct - (marketW[c.market] ?? 0)) * s.equity) / 100;
+    const budget = Math.min((s.equity * ENTRY_PCT() * (0.6 + 0.8 * conviction) * c.mult * sizeFactor(c.symbol)) / 100, spendable, room1, roomMk);
     const shares = Math.floor(budget / c.price);
     if (shares < 1 || shares * c.price < (s.equity * M.compras.minOrderPct) / 100) break; // no merece la pena una compra minúscula
     const why = c.a
@@ -197,7 +202,7 @@ export function autonomousReview() {
       c.a ? `Compro ${shares} de ${c.symbol} (${c.sector}): tesis ${c.a.score}/100 — ${thesisLine(c.a, 2)}.`
           : `Compro ${shares} de ${c.symbol} (${c.sector}) solo por tendencia (sin datos fundamentales).`
     );
-    if (ok) { buys++; sectorW[c.sector] = (sectorW[c.sector] ?? 0) + ((shares * c.price) / s.equity) * 100; }
+    if (ok) { buys++; sectorW[c.sector] = (sectorW[c.sector] ?? 0) + ((shares * c.price) / s.equity) * 100; marketW[c.market] = (marketW[c.market] ?? 0) + ((shares * c.price) / s.equity) * 100; }
   }
 
   // 3b) Rotación: sin margen de efectivo, vende la posición más débil si una candidata la supera con claridad

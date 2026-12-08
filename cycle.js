@@ -15,6 +15,7 @@ import { performanceReport } from './performance.js';
 import { mandateInfo } from './mandato.js';
 import { calibSummary } from './evidencia.js';
 import { runLanes, exportLanes } from './carteras.js';
+import { pendingInitialSymbols } from './inicio.js';
 import { experimentReport, loadConfig as experimentConfig } from './experimento.js';
 import { indexReturn } from './performance.js';
 import { getIndexSeries } from './technicals.js';
@@ -58,7 +59,7 @@ try {
   // 2) Precios de lo que tengo, de las órdenes pendientes y de los candidatos
   // (fuera de horario también: sirve para valorar la cartera al último cierre en la web)
   // En el ciclo de datos se refresca todo el universo; en el de operar, un lote grande (la caché en disco conserva el resto)
-  const pr = await refreshPrices([...getWatchedSymbols(), ...worklist.getShortlist()],
+  const pr = await refreshPrices([...getWatchedSymbols(), ...worklist.getShortlist(), ...pendingInitialSymbols()],
     mode === 'trade' ? { batch: Number(process.env.PRICE_BATCH_TRADE || 120), budgetMs: 100000 } : { batch: Infinity, budgetMs: 200000 });
   log(`Precios: ${pr.requested}/${pr.total} pedidos · ${marketStats().loaded}/${marketStats().total} con precio`);
 

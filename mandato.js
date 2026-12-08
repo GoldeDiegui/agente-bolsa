@@ -30,6 +30,7 @@ export const SCHEMA = [
   L('universo.excludedSectors', [], 'Sectores que nunca compra (y vende si los tiene), p. ej. ["Energía"]'),
   // riesgo
   N('riesgo.maxPositionPct', 30, 5, 100, 'Límite duro: máximo % del patrimonio en un valor (rechaza la orden)'),
+  N('riesgo.marketMaxPct', 65, 20, 100, 'Máximo % del patrimonio en un mismo mercado (S&P 500 o IBEX 35); evita volcar todo el capital en el primer mercado que abre'),
   N('riesgo.overweightPct', 25, 5, 100, 'Recorta un valor si pesa más de este %'),
   N('riesgo.targetWeightPct', 20, 1, 100, '...hasta dejarlo en este %'),
   N('riesgo.maxPositions', 0, 0, 100, 'Número máximo de posiciones abiertas (0 = sin límite)'),
@@ -68,6 +69,7 @@ export const SCHEMA = [
   N('compras.maxDayRisePct', 10, 1, 50, 'No persigue valores que ya suben más de este % hoy'),
   N('compras.maxDayFallPct', 5, 1, 50, 'No compra valores que caen más de este % hoy'),
   N('compras.maxExistingWeightPct', 15, 1, 100, 'No añade a un valor que ya pesa más de este %'),
+  N('compras.addMinDays', 5, 0, 90, 'Para añadir a un valor que ya tiene, deben pasar al menos estos días desde su última compra (evita comprar lo mismo varias veces el mismo día)'),
   N('compras.cooldownAfterStopDays', 10, 0, 90, 'Tras un stop-loss no vuelve a comprar ese valor en estos días (0 = sin pausa)'),
   N('compras.cooldownAfterSellDays', 3, 0, 90, 'Tras cualquier otra venta (rotación, tesis, beneficios) no lo recompra en estos días'),
   N('compras.minPositiveReasons', 3, 0, 20, 'La tesis de compra debe tener al menos este número de argumentos a favor'),
