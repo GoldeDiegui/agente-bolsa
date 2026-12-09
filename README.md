@@ -298,3 +298,7 @@ Cada compra nace con una **tesis escrita** (`tesis.js`, guardada dentro de la en
 Aprendizaje: por criterio de compra (en qué se apoyó, régimen, valoración, momentum, directivos…) se calcula el alfa medio y su significación. Solo se declara «funciona» o «no funciona» con **8 o más operaciones** y |t| ≥ 1,5; antes pone «pocos datos». También se mide si el agente es hábil en conjunto (alfa medio y t) y se cuentan las ventas acertadas/prematuras y los problemas anticipados. Es **solo informativo**: no cambia pesos ni reglas por sí solo, porque con pocas operaciones sería sobreajustar.
 
 Las operaciones anteriores a este módulo reciben una tesis parcial reconstruida con lo que guardó el diario. Los hitos de 12 meses necesitan un año de historia de precios (se conserva ~1 año de cierres por valor).
+
+## Pruebas y comprobación automática
+- `npm test` (o `node --test "tests/*.test.mjs"`) ejecuta las pruebas de la carpeta `tests/`: mandato y carteras, costes de operar, órdenes iniciales, experimento (alfa, congelación, contaminación), calibración congelada/continua y el ciclo reinicio → copia → restauración. No necesitan red ni datos reales.
+- El flujo **Comprobar** de GitHub Actions se ejecuta solo al subir ficheros: revisa la sintaxis de todos los `.js`, que los `.json` de configuración sean válidos y que pasen las pruebas. Si sale en rojo no afecta a la cartera: solo avisa de que lo último que subiste tiene un problema.
