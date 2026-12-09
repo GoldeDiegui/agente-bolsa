@@ -12,7 +12,8 @@ import { refreshMacro, macroSummary } from './macro.js';
 import { refreshTech, exportCharts, techCount } from './technicals.js';
 import { dailySummary } from './daily.js';
 import { performanceReport } from './performance.js';
-import { mandateInfo } from './mandato.js';
+import { mandateInfo, M as MANDATE } from './mandato.js';
+import { healthReport } from './salud.js';
 import { calibSummary } from './evidencia.js';
 import { runLanes, exportLanes } from './carteras.js';
 import { pendingInitialSymbols } from './inicio.js';
@@ -117,6 +118,15 @@ try {
   process.exitCode = 1;
 }
 
+function healthSafe(s) {
+  try {
+    return healthReport({
+      quotes: getAllQuotes(), held: s.positions, market: marketStats(), analysis: analysisCoverage(), data: fundamentalsStats(), calib: calibSummary(),
+      summary: s, orders: getOrders(), M: MANDATE,
+    });
+  } catch (e) { console.error('Salud:', e.message); return null; }
+}
+
 function experimentSafe() {
   try {
     const cfg = experimentConfig();
@@ -166,7 +176,7 @@ function exportSite() {
     updatedAt: now, mode, agentMode: agentMode(), agentEnabled: true,
     markets: Object.fromEntries(Object.keys(MARKETS).map((k) => [k, { open: marketClock(k, now).open, schedule: scheduleText(k) }])),
     quotes: getAllQuotes().filter((q) => q.price != null).map((q) => ({ symbol: q.symbol, name: q.name, sector: q.sector, market: q.market, currency: q.currency, price: q.price, priceNative: q.priceNative, changePct: q.changePct, source: q.source })),
-    market: marketStats(), analysis: analysisCoverage(), portfolio: s, risk: getRisk(), regime: regimeSummary(), macro: macroSummary(), daily: dailySummary(), performance: performanceReport(), journal: journalReport(), mandate: mandateInfo(), calibration: calibSummary(), experiment: experimentSafe(),
+    market: marketStats(), analysis: analysisCoverage(), portfolio: s, risk: getRisk(), regime: regimeSummary(), macro: macroSummary(), daily: dailySummary(), performance: performanceReport(), journal: journalReport(), mandate: mandateInfo(), calibration: calibSummary(), experiment: experimentSafe(), health: healthSafe(s),
     orders: getOrders().slice(0, 300), events: getEvents().slice(0, 100), pending: getPending(),
     curve: curve.filter((_, i) => i % step === 0 || i === curve.length - 1),
     agentLog: getAgentLog(), scorecard: scoreSummary(), opportunities, analyses, data: fundamentalsStats(),

@@ -1,4 +1,5 @@
 // Cartera virtual: efectivo, posiciones, órdenes, valoración y métricas de riesgo.
+import { overallHash, fileHashes } from './experimento.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -101,6 +102,13 @@ export const flushState =() => { if (saveTimer) { clearTimeout(saveTimer); saveT
 load();
 
 // Vuelve al capital inicial del mandato, sin posiciones, historial ni decisiones.
+// Huella de versión del código que tomó la decisión (se calcula una vez por proceso); permite saber qué código generó cada orden
+let _version = null;
+function codeVersion() {
+  if (_version == null) { try { _version = overallHash(fileHashes()); } catch { _version = 'desconocida'; } }
+  return _version;
+}
+
 export function resetPortfolio() {
   INITIAL_CASH = M.capital.initialCash; // el reinicio toma el capital del mandato vigente
   state = freshState();
@@ -160,7 +168,7 @@ export function placeOrder({ symbol, side, shares, reason = '', by = 'usuario', 
   }
 
   const order = {
-    id: state.orders.length + 1, t: Date.now(), symbol, side, shares, price: exec, total: +gross.toFixed(2), reason, by,
+    id: state.orders.length + 1, t: Date.now(), symbol, side, shares, price: exec, total: +gross.toFixed(2), reason, by, v: codeVersion(),
     refPrice: +price.toFixed(4), fee: +c.fee.toFixed(2), fxCost: +fxCost.toFixed(2), tax: +taxCost.toFixed(2), slip: +slipCost.toFixed(2), slipBps: c.slipBps,
   };
   state.orders.push(order);
