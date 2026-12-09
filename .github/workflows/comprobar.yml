@@ -1,0 +1,37 @@
+# Comprobación automática: cada vez que subes ficheros (o a mano desde Actions) revisa que todos los .js tengan la sintaxis correcta,
+# que mandato.json, carteras.json y experimento.json sean JSON válido y que pasen las pruebas de la carpeta tests/.
+# Es independiente del gestor: si sale en rojo NO afecta a la cartera, solo avisa de que lo último que subiste tiene un problema.
+name: Comprobar
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sintaxis de los ficheros .js
+        run: |
+          fallos=0
+          for f in *.js tests/*.mjs; do
+            node --check "$f" || { echo "::error file=$f::Error de sintaxis en $f"; fallos=1; }
+          done
+          exit $fallos
+      - name: JSON válidos
+        run: |
+          for f in mandato.json carteras.json experimento.json package.json; do
+            node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))" || { echo "::error file=$f::$f no es un JSON válido"; exit 1; }
+          done
+      - name: Pruebas
+        run: node --test "tests/*.test.mjs"
