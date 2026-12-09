@@ -106,6 +106,11 @@
     <div id="lanes"></div>
   </section>
 
+  <section class="card c12" id="healthCard" style="display:none">
+    <h2>Salud del sistema <span id="healthSub" style="text-transform:none;letter-spacing:0"></span></h2>
+    <div id="health"></div>
+  </section>
+
   <section class="card c12" id="expCard" style="display:none">
     <h2>Experimento <span id="expSub" style="text-transform:none;letter-spacing:0"></span></h2>
     <div id="exp"></div>
@@ -458,6 +463,19 @@ function renderThesis(T) {
 }
 
 // ---------- Calibración histórica (qué ajustes respalda el estudio de ~10 años) ----------
+function renderHealth(Hh) {
+  const card = $('healthCard');
+  if (!Hh || !Hh.checks) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  const col = { ok: 'var(--up)', aviso: '#d9a400', error: 'var(--down)' };
+  const txt = { ok: 'Todo en orden', aviso: 'Hay avisos', error: 'Hay errores' };
+  $('healthSub').innerHTML = `<b style="color:${col[Hh.status]}">· ${txt[Hh.status]}</b> <span style="color:var(--mut)">(${Hh.counts.ok} correctas, ${Hh.counts.aviso} avisos, ${Hh.counts.error} errores)</span>`;
+  const row = (c) => `<tr><td style="white-space:nowrap;color:${col[c.status]};font-weight:600;padding-right:10px">${c.status === 'ok' ? '●' : c.status === 'aviso' ? '▲' : '■'} ${esc(c.status)}</td><td style="padding-right:10px">${esc(c.label)}</td><td style="color:var(--mut);font-size:12px">${esc(c.detail)}</td></tr>`;
+  const bad = Hh.checks.filter((c) => c.status !== 'ok'), good = Hh.checks.filter((c) => c.status === 'ok');
+  $('health').innerHTML =
+    (bad.length ? `<div style="overflow-x:auto"><table style="width:100%;font-size:13px;border-collapse:collapse"><tbody>${bad.map(row).join('')}</tbody></table></div>` : '<div style="font-size:13px;color:var(--mut)">Todas las comprobaciones de datos, fuentes y cartera están en orden.</div>') +
+    (good.length ? `<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--mut);font-size:12px">Comprobaciones correctas (${good.length})</summary><div style="overflow-x:auto"><table style="width:100%;font-size:13px;border-collapse:collapse"><tbody>${good.map(row).join('')}</tbody></table></div></details>` : '');
+}
 function renderExperiment(X) {
   const card = $('expCard');
   if (!X || !X.enabled) { card.style.display = 'none'; return; }
@@ -924,7 +942,7 @@ async function loadStatic() {
     eqChart.data.labels = []; eqChart.data.datasets.forEach(d => d.data = []);
     s.curve.forEach(addPoint); eqChart.update();
     renderPortfolio(s.portfolio); renderRisk(s.risk, s.portfolio); renderMarket(s.quotes, s.market);
-    renderOrders(s.orders, s.events); renderPending(s.pending); renderAgentLog(s.agentLog); renderCoverage(s.analysis); loadOpps(); renderScore(s.scorecard); renderBanner(s); renderDaily(s.daily); renderMacro(s.macro); renderPerf(s.performance); renderJournal(s.journal); renderMandate(s.mandate); renderCalib(s.calibration); try { renderExperiment(s.experiment); } catch (e) { console.error(e); } loadLanes(); if (!BT) loadBacktest();
+    renderOrders(s.orders, s.events); renderPending(s.pending); renderAgentLog(s.agentLog); renderCoverage(s.analysis); loadOpps(); renderScore(s.scorecard); renderBanner(s); renderDaily(s.daily); renderMacro(s.macro); renderPerf(s.performance); renderJournal(s.journal); renderMandate(s.mandate); renderCalib(s.calibration); try { renderHealth(s.health); } catch (e) { console.error(e); } try { renderExperiment(s.experiment); } catch (e) { console.error(e); } loadLanes(); if (!BT) loadBacktest();
     $('live').textContent = '● publicado ' + ago(s.updatedAt); $('live').className = (Date.now() - s.updatedAt < 3 * 3600e3 ? 'up' : 'down');
   };
   await refresh();
