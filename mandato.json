@@ -72,7 +72,8 @@
   },
   "ventas": {
     "expensiveGainPct": 10,
-    "redFlagsToReduce": 2
+    "redFlagsToReduce": 2,
+    "partialCooldownDays": 10
   },
   "rotacion": {
     "gap": 12,

@@ -40,6 +40,17 @@ function trendPct(symbol) {
 const lastBuyAt = (symbol) => getOrders().find((o) => o.symbol === symbol && o.side === 'buy')?.t ?? 0;
 const worst = worstLine;
 const DAY_MS = 24 * 3600e3;
+// ¿Ese valor sufrió hace poco una venta parcial (beneficios, sobrevalorada, titulares de riesgo)? Sin esta pausa cada revisión volvía a vender
+// «la mitad de lo que queda» y la posición se liquidaba a trozos en pocas horas (IDR.MC: 11, 5, 3, 1, 1 acciones el mismo día).
+export const PARTIAL_KIND = /^(Toma de beneficios|Sobrevalorada|Varios titulares)/i;
+export function partialCooling(orders, symbol, now, days) {
+  if (!(days > 0)) return false;
+  return orders.some((o) => o.symbol === symbol && o.side === 'sell' && PARTIAL_KIND.test(o.reason ?? '') && now - o.t < days * 86400e3);
+}
+// Si lo que quedaría tras una venta parcial no llega a un importe razonable, se vende todo en una sola orden (evita posiciones de 1 o 2 acciones)
+function partialShares(p, n, equity) {
+  return (p.shares - n) * p.price < (equity * M.compras.minOrderPct) / 200 ? p.shares : n;
+}
 // Pausa tras vender: sin ella el gestor vendía por stop-loss y recompraba el mismo valor en el mismo ciclo
 function inCooldown(symbol) {
   const o = getOrders().find((x) => x.symbol === symbol && x.side === 'sell' && !/^Manual/i.test(x.reason));
@@ -118,8 +129,8 @@ export function autonomousReview() {
       if (p.pnlPct <= -30 && suspectSplit(p) && !eventsFresh(p.symbol)) { suspectSkips.push(p.symbol); continue; } // no vende por un posible split sin verificar
       if (tryOrder({ symbol: p.symbol, side: 'sell', shares: p.shares, reason: `Stop-loss: pérdida de ${pct(p.pnlPct)} (${stopWhy})` },
         `Vendo todo ${p.symbol} por stop-loss (${pct(p.pnlPct)}; ${stopWhy}).`)) sold.add(p.symbol);
-    } else if (p.pnlPct >= tp && p.shares >= 2) {
-      const n = Math.max(1, Math.floor((p.shares * M.riesgo.takeProfitSellPct) / 100));
+    } else if (p.pnlPct >= tp && p.shares >= 2 && !partialCooling(getOrders(), p.symbol, Date.now(), M.ventas.partialCooldownDays)) {
+      const n = partialShares(p, Math.max(1, Math.floor((p.shares * M.riesgo.takeProfitSellPct) / 100)), getSummary().equity);
       if (tryOrder({ symbol: p.symbol, side: 'sell', shares: n, reason: `Toma de beneficios: ganancia de ${pct(p.pnlPct)} (objetivo ${tp}%)` },
         `Vendo ${n} de ${p.symbol} para asegurar beneficios (${pct(p.pnlPct)}).`)) sold.add(p.symbol);
     }
@@ -143,12 +154,12 @@ export function autonomousReview() {
     if (a.verdict === 'Evitar') {
       tryOrder({ symbol: p.symbol, side: 'sell', shares: p.shares, reason: `Tesis rota (${a.score}/100): ${worst(a) || 'puntuación baja'}` },
         `Vendo todo ${p.symbol}: su tesis se ha deteriorado (${a.score}/100; ${worst(a, 1) || 'puntuación baja'}).`);
-    } else if (a.verdict === 'Cara' && p.pnlPct >= M.ventas.expensiveGainPct && p.shares >= 2) {
-      const n = Math.floor(p.shares / 2);
+    } else if (a.verdict === 'Cara' && p.pnlPct >= M.ventas.expensiveGainPct && p.shares >= 2 && !partialCooling(getOrders(), p.symbol, Date.now(), M.ventas.partialCooldownDays)) {
+      const n = partialShares(p, Math.floor(p.shares / 2), getSummary().equity);
       tryOrder({ symbol: p.symbol, side: 'sell', shares: n, reason: `Sobrevalorada tras subir ${pct(p.pnlPct)}: ${worst(a) || 'múltiplos exigentes'}` },
         `Vendo ${n} de ${p.symbol}: tras subir ${pct(p.pnlPct)} ya está cara (${worst(a, 1) || 'múltiplos exigentes'}).`);
-    } else if (a.redFlags >= M.ventas.redFlagsToReduce && p.shares >= 2) {
-      const n = Math.floor(p.shares / 2);
+    } else if (a.redFlags >= M.ventas.redFlagsToReduce && p.shares >= 2 && !partialCooling(getOrders(), p.symbol, Date.now(), M.ventas.partialCooldownDays)) {
+      const n = partialShares(p, Math.floor(p.shares / 2), getSummary().equity);
       tryOrder({ symbol: p.symbol, side: 'sell', shares: n, reason: `Varios titulares de riesgo grave (${a.redFlags}): ${a.catalysts.filter((c) => c.text.startsWith('▼')).slice(0, 2).map((c) => c.text.slice(2)).join(' | ')}` },
         `Reduzco ${n} de ${p.symbol} por ${a.redFlags} titulares de riesgo grave.`);
     }

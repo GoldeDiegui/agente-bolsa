@@ -81,6 +81,7 @@ export const SCHEMA = [
   N('veredictos.expensiveValuationMax', 30, 0, 60, 'Valoración máxima para «Cara»'),
   N('veredictos.expensiveMaxScore', 75, 40, 100, '«Cara» solo si la puntuación total es menor que esto'),
   // ventas por tesis
+  N('ventas.partialCooldownDays', 10, 0, 90, 'Tras una venta parcial (beneficios, sobrevalorada, titulares de riesgo) no se vuelve a reducir ese valor en estos días (0 = sin pausa)'),
   N('ventas.expensiveGainPct', 10, 0, 200, 'Vende la mitad de una «Cara» si ya gana más de este %'),
   N('ventas.redFlagsToReduce', 2, 1, 10, 'Reduce si hay tantos titulares de riesgo grave'),
   // rotación
