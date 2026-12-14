@@ -1,0 +1,39 @@
+#!/usr/bin/env node
+// Vuelca un resumen compacto de la validación como anotaciones de GitHub Actions (::notice), legibles con la API aunque el artefacto no se pueda descargar.
+// Uso: node contable/herramientas/anotaciones-ci.mjs <dirDatos> SIM [SIM...]
+import fs from 'node:fs';
+import path from 'node:path';
+import { leerInforme, leerJson } from '../src/almacen.js';
+import { verificarInforme } from '../src/validacion.js';
+
+const [, , dir, ...simbolos] = process.argv;
+const esc = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+const nota = (titulo, lineas) => console.log(`::notice title=${esc(titulo).replace(/:/g, '%3A').replace(/,/g, '%2C')}::${esc(lineas.join('\n'))}`);
+const num = (v) => (typeof v === 'number' ? Number(v.toPrecision(6)) : v);
+const ITEMS = ['ingresos', 'resultadoOperativo', 'beneficioNeto', 'flujoOperativo', 'capex', 'flujoLibre', 'efectivo', 'efectivoEInversiones', 'deudaTotal', 'deudaCorriente', 'deudaLargoPlazo', 'activos', 'pasivos', 'patrimonio', 'activosCorrientes', 'pasivosCorrientes', 'inventarios', 'clientes', 'accionesCirculacion', 'accionesMedias', 'bpa', 'amortizaciones', 'gastosFinancieros', 'impuestos'];
+
+const ult = leerJson(path.join(dir, 'ultima-ejecucion.json'));
+nota('contable: ejecución', [JSON.stringify(ult ?? 'sin ultima-ejecucion.json'), 'informes generados: ' + (fs.existsSync(path.join(dir, 'informes')) ? fs.readdirSync(path.join(dir, 'informes')).join(' ') : 'NINGUNO')]);
+
+const bloques = [];
+for (const s of simbolos) {
+  const inf = leerInforme(s, dir);
+  if (!inf) { bloques.push([s, [`SIN INFORME`]]); continue; }
+  const v = verificarInforme(inf), a0 = inf.datos.anual[0], m0 = inf.calculos.anual[0]?.metricas ?? {}, L = [];
+  L.push(`${inf.empresa.mercado}/${inf.empresa.perfil} fuentes=${Object.keys(inf.fuentes).join('+')} ejercicio=${a0?.fin ?? 'n/d'} anuales=${inf.datos.anual.length} trimestres=${inf.datos.trimestral.length} nivel=${inf.calidadDatos.nivel} cobertura=${inf.calidadDatos.cobertura} moneda=${inf.empresa.moneda}`);
+  L.push('DATOS ' + ITEMS.filter((k) => a0?.items?.[k]?.v != null).map((k) => `${k}=${num(a0.items[k].v)}[${a0.items[k].estado[0]}:${a0.items[k].fuente}:${a0.items[k].tag}]`).join(' '));
+  L.push('AUSENTES-ITEMS ' + ITEMS.filter((k) => a0?.items?.[k]?.v == null).join(','));
+  const por = (f) => Object.entries(m0).filter(([, m]) => f(m)).map(([k]) => k).join(',');
+  L.push('METRICAS-OK ' + Object.entries(m0).filter(([, m]) => m.v != null).map(([k, m]) => `${k}=${num(m.v)}`).join(' '));
+  L.push('METRICAS-AUSENTES ' + por((m) => m.estado === 'ausente'));
+  L.push('METRICAS-NO-SIGNIF ' + por((m) => m.estado === 'no_significativo') + ' | NO-APLICA ' + por((m) => m.estado === 'no_aplica'));
+  L.push(`TTM disponible=${inf.calculos.ttm?.disponible} ${inf.calculos.ttm?.disponible ? '' : JSON.stringify(inf.calculos.ttm?.motivo ?? '')}`);
+  L.push('TRIMESTRES ' + inf.datos.trimestral.slice(0, 8).map((p) => p.fin).join(','));
+  L.push('ANUALES ' + inf.datos.anual.map((p) => `${p.fin}:ing=${num(p.items.ingresos?.v)}`).join(' '));
+  L.push('CHEQUEOS-FALLIDOS ' + (v.chequeos.filter((c) => !c.ok).map((c) => `${c.id}(${c.estado}; manual=${num(c.esperado)} informe=${num(c.obtenido)})`).join(' ') || 'ninguno'));
+  L.push('DISCREPANCIAS ' + JSON.stringify(inf.calidadDatos.discrepancias).slice(0, 700));
+  L.push('REEXPRESIONES ' + inf.calidadDatos.reexpresiones + ' ANOMALIAS ' + inf.evaluacion.anomalias.map((x) => x.id + ':' + x.severidad).join(','));
+  L.push('LIMITACIONES ' + inf.calidadDatos.limitaciones.join(' || ').slice(0, 900));
+  bloques.push([s, L]);
+}
+for (let i = 0; i < bloques.length; i += 2) nota(`contable: ${bloques.slice(i, i + 2).map((b) => b[0]).join(' y ')}`, bloques.slice(i, i + 2).flatMap(([s, L]) => [`##### ${s}`, ...L]));

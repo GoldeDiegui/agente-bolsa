@@ -82,6 +82,11 @@ jobs:
           node contable/cli.js cobertura || true
           node contable/cli.js validar-real $SIMBOLOS --md="$RUNNER_TEMP/validacion.md" || echo "::warning::Hay chequeos que no coinciden: revisar el informe"
           [ -f "$RUNNER_TEMP/validacion.md" ] && cat "$RUNNER_TEMP/validacion.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Resumen compacto en anotaciones (legible sin descargar el artefacto)
+        if: always()
+        env:
+          CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
+        run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" AAPL MSFT JNJ KO JPM NEE SAN.MC ITX.MC IBE.MC TEF.MC REP.MC BBVA.MC || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
