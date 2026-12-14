@@ -12,9 +12,11 @@ const git = (c) => execSync(`git ${c}`, { cwd: RAIZ, encoding: 'utf8', stdio: ['
 const PERMITIDO = [/^contable\//, /^\.github\/workflows\/contable\.yml$/];
 
 test('solo cambian rutas permitidas respecto a la base', (t) => {
-  let base;
-  try { base = process.env.CONTABLE_BASE || git('merge-base HEAD origin/main'); } catch { return t.skip('sin git o sin origin/main'); }
-  const cambiados = [...new Set([...git(`diff --name-only ${base}`).split('\n'), ...git('ls-files --others --exclude-standard').split('\n')])].filter(Boolean);
+  let cambiados;
+  try {
+    const base = process.env.CONTABLE_BASE || git('merge-base HEAD origin/main');
+    cambiados = [...new Set([...git(`diff --name-only ${base}`).split('\n'), ...git('ls-files --others --exclude-standard').split('\n')])].filter(Boolean);
+  } catch { return t.skip('sin repositorio git o sin origin/main (p. ej. copia exportada con git archive)'); }
   const fuera = cambiados.filter((f) => !PERMITIDO.some((r) => r.test(f)));
   assert.deepEqual(fuera, [], 'archivos modificados fuera del área del agente contable');
 });
