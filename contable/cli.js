@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-// CLI del agente contable (aislado). Uso: node contable/cli.js <actualizar|recalcular|informe|narrar|cobertura|validar> [SIMBOLO] [--opciones]
+// CLI del agente contable (aislado). Uso: node contable/cli.js <actualizar|recalcular|informe|narrar|cobertura|validar|validar-real> [SIMBOLO] [--opciones]
 import { actualizar, recalcular } from './src/actualizar.js';
 import { leerInforme, guardarInforme, listarInformes, escribirIndice, DIR_POR_DEFECTO } from './src/almacen.js';
 import { validarInforme } from './src/informe.js';
+import { verificarInforme, resumenValidacion, aMarkdown } from './src/validacion.js';
+import fs from 'node:fs';
 import { narrar } from './src/narrador/index.js';
 import { elegirProveedor } from './src/narrador/proveedores.js';
 
@@ -29,7 +31,15 @@ async function main() {
   } else if (cmd === 'validar') {
     let mal = 0; for (const i of listarInformes(dir)) { const v = validarInforme(i); if (!v.ok) { mal++; console.log(i.empresa.simbolo, v.errores.slice(0, 3)); } }
     console.log(mal ? `${mal} informe(s) no válidos` : 'todos los informes son válidos'); process.exitCode = mal ? 1 : 0;
-  } else { console.log('Uso: node contable/cli.js <actualizar|recalcular|informe SIM|narrar SIM|cobertura|validar> [--dir= --estado= --forzar --max=N --minutos=N --narrar]'); process.exitCode = cmd ? 2 : 0; }
+  } else if (cmd === 'validar-real') {
+    // node contable/cli.js validar-real [SIM...] [--ref=referencias.json] [--md=salida.md]   (usa los informes ya generados en --dir)
+    const refs = opt.ref ? JSON.parse(fs.readFileSync(opt.ref, 'utf8')) : null;
+    const lista = (pos.length ? pos.map((s) => leerInforme(s, dir)).filter(Boolean) : listarInformes(dir)).map((i) => verificarInforme(i, { refs }));
+    const r = resumenValidacion(lista); const md = aMarkdown(lista);
+    if (opt.md) fs.writeFileSync(opt.md, md); else console.log(md);
+    console.log(`\nResumen: ${r.empresas} empresa(s), ${r.chequeos} chequeos, ${r.fallos.length} fallo(s)`); r.fallos.forEach((x) => console.log(' ✗ ' + x));
+    process.exitCode = r.fallos.length ? 1 : 0;
+  } else { console.log('Uso: node contable/cli.js <actualizar|recalcular|informe SIM|narrar SIM|cobertura|validar|validar-real> [--dir= --estado= --forzar --max=N --minutos=N --narrar]'); process.exitCode = cmd ? 2 : 0; }
 }
 async function narrarTodos(max) {
   const prov = elegirProveedor(); if (!prov?.disponible()) return console.log('Narrador IA no disponible: se mantienen los informes por reglas.');

@@ -50,6 +50,8 @@ node contable/cli.js cobertura | validar
 node --test contable/tests/*.test.mjs
 ```
 
+Puesta en marcha y validación con datos reales: `PUESTA-EN-MARCHA.md`.
+
 Datos en `contable/datos/` (o `CONTABLE_DIR`): `crudos/`, `informes/`, `indice.json`, `ultima-ejecucion.json`. En GitHub Actions (`.github/workflows/contable.yml`) se guardan en la rama `contable-datos`; la rama `estado` solo se lee.
 
 ## Secretos y variables (opcionales)
