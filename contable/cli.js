@@ -1,0 +1,44 @@
+#!/usr/bin/env node
+// CLI del agente contable (aislado). Uso: node contable/cli.js <actualizar|recalcular|informe|narrar|cobertura|validar> [SIMBOLO] [--opciones]
+import { actualizar, recalcular } from './src/actualizar.js';
+import { leerInforme, guardarInforme, listarInformes, escribirIndice, DIR_POR_DEFECTO } from './src/almacen.js';
+import { validarInforme } from './src/informe.js';
+import { narrar } from './src/narrador/index.js';
+import { elegirProveedor } from './src/narrador/proveedores.js';
+
+const [, , cmd, ...resto] = process.argv;
+const pos = resto.filter((a) => !a.startsWith('--'));
+const opt = Object.fromEntries(resto.filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? true]; }));
+const dir = opt.dir || DIR_POR_DEFECTO;
+
+async function main() {
+  if (cmd === 'actualizar') {
+    const r = await actualizar({ dir, dirEstado: opt.estado || process.env.CONTABLE_ESTADO || null, simbolos: pos.length ? pos : null, forzar: Boolean(opt.forzar), maxEmpresas: opt.max ? Number(opt.max) : Infinity, presupuestoMs: opt.minutos ? Number(opt.minutos) * 60e3 : 20 * 60e3, log: (m) => console.log(m) });
+    console.log(JSON.stringify({ ...r, errores: r.errores.length }));
+    if (opt.narrar) await narrarTodos(Number(process.env.CONTABLE_NARRAR_MAX || 10));
+  } else if (cmd === 'recalcular') console.log(JSON.stringify(recalcular({ dir })));
+  else if (cmd === 'informe') { const i = leerInforme(pos[0], dir); if (!i) throw new Error('sin informe para ' + pos[0]); console.log(JSON.stringify(i, null, 2)); }
+  else if (cmd === 'narrar') {
+    const i = leerInforme(pos[0], dir); if (!i) throw new Error('sin informe para ' + pos[0]);
+    i.interpretacion = await narrar(i, { proveedor: elegirProveedor(opt.proveedor) }); guardarInforme(i, dir); escribirIndice(dir);
+    console.log(JSON.stringify(i.interpretacion, null, 2));
+  } else if (cmd === 'cobertura') {
+    const l = listarInformes(dir); const por = {};
+    for (const i of l) { const k = `${i.empresa.mercado}/${i.fuentes.sec ? 'sec' : 'yahoo'}/${i.calidadDatos.nivel}`; por[k] = (por[k] ?? 0) + 1; }
+    console.log(JSON.stringify({ informes: l.length, porMercadoFuenteNivel: por }, null, 2));
+  } else if (cmd === 'validar') {
+    let mal = 0; for (const i of listarInformes(dir)) { const v = validarInforme(i); if (!v.ok) { mal++; console.log(i.empresa.simbolo, v.errores.slice(0, 3)); } }
+    console.log(mal ? `${mal} informe(s) no válidos` : 'todos los informes son válidos'); process.exitCode = mal ? 1 : 0;
+  } else { console.log('Uso: node contable/cli.js <actualizar|recalcular|informe SIM|narrar SIM|cobertura|validar> [--dir= --estado= --forzar --max=N --minutos=N --narrar]'); process.exitCode = cmd ? 2 : 0; }
+}
+async function narrarTodos(max) {
+  const prov = elegirProveedor(); if (!prov?.disponible()) return console.log('Narrador IA no disponible: se mantienen los informes por reglas.');
+  let n = 0;
+  for (const i of listarInformes(dir)) {
+    if (n >= max) break;
+    if (i.interpretacion?.hashCalculos === i.hashCalculos && i.interpretacion.origen === 'ia') continue;
+    i.interpretacion = await narrar(i, { proveedor: prov }); guardarInforme(i, dir); n++;
+  }
+  escribirIndice(dir); console.log(`Narrados con IA: ${n}`);
+}
+main().catch((e) => { console.error(e.message); process.exit(1); });

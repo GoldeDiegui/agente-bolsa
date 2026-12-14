@@ -1,0 +1,93 @@
+# Agente contable (aislado del gestor de cartera).
+#  - Una vez al día (y a mano) descarga cuentas (SEC para el S&P 500, Yahoo para S&P 500 e IBEX 35), calcula ratios y anomalías por código
+#    y, si hay clave de IA configurada, añade una interpretación validada. Sin clave, los informes se redactan por reglas.
+#  - Lee la rama «estado» SOLO en lectura (prioridades y caché de cuentas de Yahoo). No la modifica nunca.
+#  - Guarda sus resultados en su propia rama «contable-datos» (un único commit reescrito, como hace «estado»).
+#  - Antes de actualizar, pasa sus pruebas; si fallan, no se actualiza nada.
+name: Agente contable
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+    inputs:
+      forzar:
+        description: 'Ignorar la caducidad y volver a descargar todo (respeta el tiempo máximo)'
+        type: boolean
+        default: false
+      narrar:
+        description: 'Generar interpretación con IA (necesita el secreto ANTHROPIC_API_KEY)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: contable
+  cancel-in-progress: false
+
+jobs:
+  contable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Pruebas del agente contable (incluye el aislamiento)
+        run: node --test contable/tests/*.test.mjs
+
+      - name: Recuperar datos previos y estado del gestor (solo lectura)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          if git ls-remote --exit-code --heads "$REMOTE" contable-datos >/dev/null 2>&1; then
+            git clone --quiet --depth 1 --branch contable-datos "$REMOTE" datos-contable
+          else
+            echo "Primera ejecución: se creará la rama contable-datos."
+            mkdir -p datos-contable
+            git -C datos-contable init --quiet -b contable-datos
+            git -C datos-contable remote add origin "$REMOTE"
+          fi
+          if git ls-remote --exit-code --heads "$REMOTE" estado >/dev/null 2>&1; then
+            git clone --quiet --depth 1 --branch estado "$REMOTE" estado
+          else
+            echo "No hay rama estado: se usará el orden por defecto y sin caché de Yahoo."
+          fi
+
+      - name: Actualizar datos, ratios y anomalías
+        env:
+          CONTABLE_DIR: ${{ github.workspace }}/datos-contable
+          CONTABLE_ESTADO: ${{ github.workspace }}/estado
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CONTABLE_MODELO: ${{ vars.CONTABLE_MODELO }}
+          CONTABLE_NARRAR_MAX: ${{ vars.CONTABLE_NARRAR_MAX || '10' }}
+        run: |
+          set -e
+          ARGS="--minutos=25"
+          if [ "${{ inputs.forzar }}" = "true" ]; then ARGS="$ARGS --forzar"; fi
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.narrar }}" = "true" ]; then ARGS="$ARGS --narrar"; fi
+          [ -d estado ] || unset CONTABLE_ESTADO
+          node contable/cli.js actualizar $ARGS
+          node contable/cli.js validar
+          node contable/cli.js cobertura
+
+      - name: Guardar datos (rama contable-datos)
+        working-directory: datos-contable
+        run: |
+          git config user.name "contable-bot"
+          git config user.email "contable-bot@users.noreply.github.com"
+          git add -A
+          if git rev-parse --verify HEAD >/dev/null 2>&1 && [ -z "$(git status --porcelain)" ]; then echo "Sin cambios que guardar."; exit 0; fi
+          MSG="Datos contables $(date -u +'%Y-%m-%d %H:%M') UTC"
+          if git rev-parse --verify HEAD >/dev/null 2>&1; then git commit --quiet --amend -m "$MSG"; else git commit --quiet -m "$MSG"; fi
+          git push --quiet --force origin HEAD:contable-datos
