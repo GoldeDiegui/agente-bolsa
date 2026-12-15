@@ -87,6 +87,9 @@ jobs:
         env:
           CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
         run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" AAPL MSFT JNJ KO JPM NEE SAN.MC ITX.MC IBE.MC TEF.MC REP.MC BBVA.MC || true
+      - name: Diagnóstico de tipos de Yahoo (solo lectura, resumen en anotación)
+        if: always()
+        run: node contable/herramientas/diagnostico-yahoo.mjs SAN.MC ITX.MC IBE.MC AAPL || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
