@@ -92,9 +92,32 @@ jobs:
         env:
           CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
         run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" SAN.MC ITX.MC IBE.MC TEF.MC REP.MC BBVA.MC || true
-      - name: Diagnóstico de tipos de Yahoo (solo lectura, resumen en anotación)
+      - name: Diagnóstico SEC - capex y flujo (JNJ)
         if: always()
-        run: node contable/herramientas/diagnostico-yahoo.mjs SAN.MC ITX.MC IBE.MC AAPL || true
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: node contable/herramientas/diagnostico-sec.mjs '^(Payments(To)?(Acquire|For).*(Property|Productive|Intangible|Software|Capital|Plant)|NetCashProvidedByUsedInOperating|PaymentsToAcquirePropertyPlantAndEquipment)' JNJ NEE || true
+      - name: Diagnóstico SEC - minoritarios y patrimonio (NEE, JNJ)
+        if: always()
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: node contable/herramientas/diagnostico-sec.mjs '^(Liabilities$|LiabilitiesAndStockholdersEquity|StockholdersEquity|MinorityInterest|.*Redeemable.*|.*Noncontrolling.*|TemporaryEquity.*|Assets$)' NEE JNJ || true
+      - name: Diagnóstico SEC - caja y deuda (AAPL, KO)
+        if: always()
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: node contable/herramientas/diagnostico-sec.mjs '^(Cash|MarketableSecurities|ShortTermInvestments|CommercialPaper|LongTermDebt|ShortTermBorrowings|DebtCurrent|DebtInstrumentCarrying|NotesPayable|LongTermNotes|OtherLongTermDebt|LoansPayable|FinanceLease|OperatingLease)' AAPL KO || true
+      - name: Diagnóstico SEC - bancos (JPM)
+        if: always()
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: node contable/herramientas/diagnostico-sec.mjs '^(Deposits$|LoansAndLeasesReceivableNetReportedAmount|InterestIncomeExpenseNet|NoninterestExpense$|Revenues$|ProvisionForLoanLeaseAndOtherLosses|AllowanceForLoanAndLeaseLosses|NonperformingFinancingReceivable|CommonEquityTier|Tier1|StockholdersEquity$|Goodwill$|IntangibleAssets)' JPM || true
+      - name: Diagnóstico de tipos de Yahoo (deuda, patrimonio, capex)
+        if: always()
+        run: node contable/herramientas/diagnostico-yahoo-valores.mjs ITX.MC IBE.MC JNJ TEF.MC || true
+      - name: Diagnóstico de tipos de Yahoo (bancos)
+        if: always()
+        run: node contable/herramientas/diagnostico-yahoo-valores.mjs --bancos SAN.MC BBVA.MC JPM || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
