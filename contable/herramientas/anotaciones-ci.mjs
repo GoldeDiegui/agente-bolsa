@@ -21,7 +21,7 @@ for (const s of simbolos) {
   if (!inf) { bloques.push([s, [`SIN INFORME`]]); continue; }
   const v = verificarInforme(inf), a0 = inf.datos.anual[0], m0 = inf.calculos.anual[0]?.metricas ?? {}, L = [];
   L.push(`${inf.empresa.mercado}/${inf.empresa.perfil} fuentes=${Object.keys(inf.fuentes).join('+')} ejercicio=${a0?.fin ?? 'n/d'} anuales=${inf.datos.anual.length} trimestres=${inf.datos.trimestral.length} nivel=${inf.calidadDatos.nivel} cobertura=${inf.calidadDatos.cobertura} moneda=${inf.empresa.moneda}`);
-  L.push('DATOS ' + ITEMS.filter((k) => a0?.items?.[k]?.v != null).map((k) => `${k}=${num(a0.items[k].v)}[${a0.items[k].estado[0]}:${a0.items[k].fuente}:${a0.items[k].tag}]`).join(' '));
+  L.push('DATOS ' + ITEMS.filter((k) => a0?.items?.[k]?.v != null).map((k) => `${k}=${num(a0.items[k].v)}[${a0.items[k].estado[0]}${a0.items[k].fuente[0]}]`).join(' '));
   L.push('AUSENTES-ITEMS ' + ITEMS.filter((k) => a0?.items?.[k]?.v == null).join(','));
   const por = (f) => Object.entries(m0).filter(([, m]) => f(m)).map(([k]) => k).join(',');
   L.push('METRICAS-OK ' + Object.entries(m0).filter(([, m]) => m.v != null).map(([k, m]) => `${k}=${num(m.v)}`).join(' '));
@@ -31,9 +31,10 @@ for (const s of simbolos) {
   L.push('TRIMESTRES ' + inf.datos.trimestral.slice(0, 8).map((p) => p.fin).join(','));
   L.push('ANUALES ' + inf.datos.anual.map((p) => `${p.fin}:ing=${num(p.items.ingresos?.v)}`).join(' '));
   L.push('CHEQUEOS-FALLIDOS ' + (v.chequeos.filter((c) => !c.ok).map((c) => `${c.id}(${c.estado}; manual=${num(c.esperado)} informe=${num(c.obtenido)})`).join(' ') || 'ninguno'));
-  L.push('DISCREPANCIAS ' + JSON.stringify(inf.calidadDatos.discrepancias).slice(0, 700));
+  L.push('DISCREPANCIAS ' + JSON.stringify(inf.calidadDatos.discrepancias).slice(0, 300));
   L.push('REEXPRESIONES ' + inf.calidadDatos.reexpresiones + ' ANOMALIAS ' + inf.evaluacion.anomalias.map((x) => x.id + ':' + x.severidad).join(','));
-  L.push('LIMITACIONES ' + inf.calidadDatos.limitaciones.join(' || ').slice(0, 900));
+  L.push('LIMITACIONES ' + inf.calidadDatos.limitaciones.join(' || ').slice(0, 200));
   bloques.push([s, L]);
 }
-for (let i = 0; i < bloques.length; i += 2) nota(`contable: ${bloques.slice(i, i + 2).map((b) => b[0]).join(' y ')}`, bloques.slice(i, i + 2).flatMap(([s, L]) => [`##### ${s}`, ...L]));
+// una anotación por empresa (GitHub corta el mensaje de cada anotación en torno a 4 KB)
+for (const [s, L] of bloques) nota(`contable: ${s}`, L.map((l) => (l.length > 1500 ? l.slice(0, 1500) + '…' : l)));
