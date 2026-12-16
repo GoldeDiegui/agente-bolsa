@@ -11,6 +11,7 @@ export const FORMULAS = Object.freeze({
   deudaFinanciera: { expr: 'deuda corriente + deuda a largo plazo (+ papel comercial/préstamos a corto plazo si la fuente los informa); SIN arrendamientos', unidad: 'moneda' },
   deudaConArrendamientos: { expr: 'deuda financiera + pasivos por arrendamientos (solo si el total de la fuente concilia con esa suma)', unidad: 'moneda' },
   conciliacionDeuda: { expr: 'el total de deuda de la fuente debe igualar la deuda financiera, o la deuda financiera + arrendamientos, con tolerancia 0,5 %; si no, la deuda es inconsistente y no alimenta otros cálculos', unidad: 'moneda' },
+  capexMaterial: { expr: '|CAPEX del proveedor (inmovilizado material + intangibles)| − |compras de intangibles| (mismo proveedor y periodo)', unidad: 'moneda' },
   efectivoEInversiones: { expr: 'efectivo y equivalentes + inversiones financieras a corto plazo (misma fuente)', unidad: 'moneda' },
   tbvps: { expr: 'valor contable tangible / acciones en circulación (mismo proveedor y periodo)', unidad: 'moneda/acción' },
   costIncome: { expr: 'gastos de explotación no financieros / ingresos totales netos (solo con cifras oficiales de la misma fuente)', unidad: 'fracción' },
@@ -52,7 +53,7 @@ const NO_APLICA = Object.freeze({
   financiero: {
     margenBruto: 'banca/seguros: no hay coste de ventas comparable', margenEbitda: 'banca/seguros: el EBITDA no es una medida comparable',
     ndEbitda: 'banca/seguros: la deuda es parte del negocio', deudaNeta: 'banca/seguros: la deuda es parte del negocio', coberturaIntereses: 'banca/seguros: los intereses son ingreso y coste operativo',
-    ratioCorriente: 'banca/seguros: balance sin corriente/no corriente', fondoManiobra: 'banca/seguros: balance sin corriente/no corriente', variacionFondoManiobra: 'banca/seguros: balance sin corriente/no corriente',
+    deudaNetaConArrendamientos: 'banca/seguros: la deuda es parte del negocio', ratioCorriente: 'banca/seguros: balance sin corriente/no corriente', fondoManiobra: 'banca/seguros: balance sin corriente/no corriente', variacionFondoManiobra: 'banca/seguros: balance sin corriente/no corriente',
     roic: 'banca/seguros: no hay capital invertido operativo', dso: 'banca/seguros: no aplica', dio: 'banca/seguros: no aplica',
     conversionCaja: 'banca/seguros: el flujo operativo incluye movimientos de depósitos y cartera', conversionFcf: 'banca/seguros: el flujo libre no es comparable', flujoLibre: 'banca/seguros: el flujo libre no es comparable', devengos: 'banca/seguros: no aplica',
   },
@@ -123,8 +124,13 @@ function resolverDeuda(o, per) {
     if (total) o.deudaFinanciera = inconsistente('la fuente solo da un total de deuda sin componentes: no se puede saber si incluye arrendamientos ni conciliarlo', 'conciliacionDeuda', { totalFuente: total.v, fuente: total.fuente });
     return;
   }
-  const otra = tieneValor(o.deudaCortoPlazoOtra) ? { deudaCortoPlazoOtra: o.deudaCortoPlazoOtra } : {};
-  const fin = calcular('deudaFinanciera', { deudaCorriente: o.deudaCorriente, deudaLargoPlazo: o.deudaLargoPlazo, ...otra }, (x) => Object.values(x).reduce((a, b) => a + b, 0), per, { traza: true });
+  // «Préstamos a corto plazo» (ShortTermBorrowings) que igualan o superan la parte corriente de la deuda a largo plazo la ENGLOBAN (caso JNJ); el papel comercial se suma.
+  let corriente = o.deudaCorriente, otra = {};
+  if (tieneValor(o.deudaCortoPlazoOtra)) {
+    if (o.deudaCortoPlazoOtra.tag === 'ShortTermBorrowings' && o.deudaCortoPlazoOtra.v >= corriente.v) corriente = o.deudaCortoPlazoOtra;
+    else otra = { deudaCortoPlazoOtra: o.deudaCortoPlazoOtra };
+  }
+  const fin = calcular('deudaFinanciera', { deudaCorriente: corriente, deudaLargoPlazo: o.deudaLargoPlazo, ...otra }, (x) => Object.values(x).reduce((a, b) => a + b, 0), per, { traza: true });
   const arr = tieneValor(o.arrendamientos) ? o.arrendamientos : null;
   const conArr = arr && tieneValor(fin) ? calcular('deudaConArrendamientos', { deudaFinanciera: fin, arrendamientos: arr }, (x) => x.deudaFinanciera + x.arrendamientos, per, { traza: true }) : null;
   if (!total) { o.deudaFinanciera = { ...fin, conciliacion: 'componentes de la misma fuente; no hay total externo con el que contrastar' }; if (conArr) o.deudaConArrendamientos = conArr; return; }
@@ -143,6 +149,9 @@ export function completar(items, perfil = 'industrial', per = null) {
   // caja de una sola fuente: efectivo + inversiones a corto plazo SI ambos vienen de la misma fuente; sustituye a un total de otra fuente (que queda como referencia externa)
   if (tieneValor(o.efectivo) && tieneValor(o.inversionesCortoPlazo) && o.efectivo.fuente && o.efectivo.fuente === o.inversionesCortoPlazo.fuente && !(tieneValor(o.efectivoEInversiones) && o.efectivoEInversiones.fuente === o.efectivo.fuente)) {
     poner('efectivoEInversiones', calcular('efectivoEInversiones', { efectivo: o.efectivo, inversionesCortoPlazo: o.inversionesCortoPlazo }, (x) => x.efectivo + x.inversionesCortoPlazo, per, { traza: true }));
+  }
+  if (perfil !== 'financiero' && tieneValor(o.capex) && o.capex.estado === ESTADOS.PROVEEDOR && /CapitalExpenditure$/.test(o.capex.tag ?? '') && tieneValor(o.capexIntangibles) && o.capexIntangibles.fuente === o.capex.fuente) {
+    poner('capex', calcular('capexMaterial', { capex: o.capex, capexIntangibles: o.capexIntangibles }, (x) => -(Math.abs(x.capex) - Math.abs(x.capexIntangibles)), per, { traza: true }));
   }
   if (perfil === 'financiero') {
     const m = 'banca/seguros: no es comparable con empresas industriales';
@@ -188,6 +197,17 @@ export function compararReferencias(p, perfil = 'industrial') {
   const it = completar(p.items, perfil, p.fin), alt = p.alt ?? {};
   const out = [];
   const ref = (k) => (tieneValor(alt[k]) ? alt[k] : (p.items[k]?.estado === ESTADOS.PROVEEDOR && it[k]?.estado === ESTADOS.CALCULADO ? p.items[k] : null));
+  const refDeuda = alt.deudaTotal ?? null;
+  if (tieneValor(refDeuda)) {
+    const cands = [it.deudaFinanciera, it.deudaConArrendamientos].filter(tieneValor);
+    const ok = cands.find((c) => cercanoRel(c.v, refDeuda.v));
+    const c = ok ?? cands[0];
+    if (c) {
+      const dif = c.v - refDeuda.v;
+      out.push({ concepto: 'deudaTotal', calculado: c.v, fuenteCalculo: (c.fuentes ?? [c.fuente]).filter(Boolean).join('+') || null, referencia: refDeuda.v, fuenteReferencia: refDeuda.fuente, tagReferencia: refDeuda.tag, dif: redondear(dif), difPct: Number(((Math.abs(dif) / Math.max(Math.abs(c.v), 1)) * 100).toFixed(2)), coincide: Boolean(ok),
+        ...(ok ? {} : { explicacion: 'causa no identificada con los datos disponibles: la deuda del proveedor puede incluir arrendamientos u otras partidas que las etiquetas de la SEC no recogen' }) });
+    }
+  }
   for (const k of ['flujoLibre', 'efectivoEInversiones']) {
     const r = ref(k), c = it[k];
     if (!r || !tieneValor(c)) continue;

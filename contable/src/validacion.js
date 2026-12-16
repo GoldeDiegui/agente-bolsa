@@ -80,7 +80,7 @@ export function verificarInforme(inf, { refs = null } = {}) {
     const ac = val(it, 'activosCorrientes'), pc = val(it, 'pasivosCorrientes');
     out.chequeos.push(chequeo('ratioCorriente', pc > 0 && ac != null ? ac / pc : null, metrica('ratioCorriente'), 'activos corrientes / pasivos corrientes'));
     // flujo libre: operativo − |capex|, siempre calculado; el de Yahoo es solo referencia
-    const ocf = val(it, 'flujoOperativo'), capex = val(it, 'capex');
+    const ocf = val(it, 'flujoOperativo'), capex = tieneValor(der.capex) ? der.capex.v : val(it, 'capex');
     const fl = der.flujoLibre ?? (tieneValor(it.flujoLibre) && it.flujoLibre.estado === 'calculado' ? it.flujoLibre : null);
     out.chequeos.push(chequeo('flujoLibre', ocf != null && capex != null ? ocf - Math.abs(capex) : null, tieneValor(fl) ? fl.v : null, `flujo operativo ${ocf} − |capex| ${capex}`));
     if (fl?.entradas) out.trazas.flujoLibre = fl.entradas;

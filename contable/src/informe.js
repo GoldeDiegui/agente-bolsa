@@ -135,11 +135,11 @@ function calidadDatos(ds, ahora, alertas) {
     else if (dd?.conciliacion) chequeos.push({ id: 'deuda', estado: dd.conciliacion.startsWith('conciliada') ? 'ok' : 'no_verificable', detalle: dd.conciliacion });
     if (c0.flujoLibre?.mezcla) chequeos.push({ id: 'flujoLibre-fuentes', estado: 'aviso', detalle: c0.flujoLibre.mezcla });
     const refs = compararReferencias(a0, ds.perfil).filter((r) => !r.coincide);
-    for (const r of refs) chequeos.push({ id: `referencia-${r.concepto}`, estado: 'aviso', detalle: `${r.concepto}: calculado ${r.calculado} frente a ${r.fuenteReferencia} ${r.referencia} (${r.difPct} %): ${r.explicacion}` });
+    for (const r of refs) chequeos.push({ id: `referencia-${r.concepto}`, estado: r.explicacion?.startsWith('causa no identificada') ? 'aviso' : 'informativo', detalle: `${r.concepto}: calculado ${r.calculado} frente a ${r.fuenteReferencia} ${r.referencia} (${r.difPct} %): ${r.explicacion}` });
   }
   if (ds.discrepancias?.length) chequeos.push({ id: 'fuentes', estado: 'aviso', detalle: `${ds.discrepancias.length} cifra(s) difieren más de un 2 % entre SEC y Yahoo` });
   const hayFallo = chequeos.some((c) => c.estado === 'fallo'), hayAviso = chequeos.some((c) => c.estado === 'aviso');
-  const verificables = chequeos.filter((c) => c.estado !== 'no_verificable').length;
+  const verificables = chequeos.filter((c) => !['no_verificable', 'informativo'].includes(c.estado)).length;
   const nivelConsistencia = hayFallo ? 'baja' : hayAviso || verificables === 0 ? 'media' : 'alta';
 
   // D. actualidad
@@ -186,7 +186,10 @@ export function construirInforme(crudos, meta, { ahora = Date.now() } = {}) {
   const cal = calidadDatos(ds, ahora, alertas);
 
   const aSlice = ds.anual.slice(0, MOSTRAR_ANUAL), qSlice = ds.trimestral.slice(0, MOSTRAR_TRIMESTRAL);
-  const filaDatos = (p) => ({ fin: p.fin, origen: p.origen, items: p.items, ...(p.alt ? { referenciasExternas: p.alt } : {}) });
+  // en banca, las cifras industriales siguen siendo datos originales de la fuente pero se marcan como NO comparables (no se usan en ningún cálculo)
+  const NO_COMPARABLES = ['ebitda', 'flujoLibre', 'capex', 'flujoOperativo', 'deudaTotal', 'deudaCorriente', 'deudaLargoPlazo', 'arrendamientos', 'activosCorrientes', 'pasivosCorrientes', 'inventarios', 'clientes', 'efectivoEInversiones', 'inversionesCortoPlazo'];
+  const itemsDe = (p) => (ds.perfil === 'financiero' ? Object.fromEntries(Object.entries(p.items).map(([k, d]) => [k, NO_COMPARABLES.includes(k) ? { ...d, noComparable: 'banca/seguros: cifra original de la fuente, no comparable con la de una empresa industrial ni usada en los cálculos' } : d])) : p.items);
+  const filaDatos = (p) => ({ fin: p.fin, origen: p.origen, items: itemsDe(p), ...(p.alt ? { referenciasExternas: p.alt } : {}) });
   const derivados = (p) => Object.fromEntries(Object.entries(completar(p.items, ds.perfil, p.fin)).filter(([k, d]) => [ESTADOS.CALCULADO, ESTADOS.INCONSISTENTE].includes(d.estado) && (!p.items[k] || p.items[k].estado !== d.estado)));
   const calculos = {
     formulas: {},

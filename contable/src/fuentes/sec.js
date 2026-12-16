@@ -36,9 +36,10 @@ export const TAGS = Object.freeze({
   minoritarios: { tipo: 'saldo', unidad: 'USD', tags: ['MinorityInterest'] },
   efectivo: { tipo: 'saldo', unidad: 'USD', tags: ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents'] },
   efectivoEInversiones: { tipo: 'saldo', unidad: 'USD', tags: ['CashCashEquivalentsAndShortTermInvestments'] },
+  // DebtCurrent (us-gaap) YA incluye las deudas a corto plazo y los vencimientos corrientes de la deuda a largo plazo; por eso va primero.
   // Las etiquetas «...AndCapitalLeaseObligations» (p. ej. Coca-Cola) incluyen arrendamientos financieros; solo se usan si no existe la etiqueta de deuda pura.
   inversionesCortoPlazo: { tipo: 'saldo', unidad: 'USD', tags: ['MarketableSecuritiesCurrent', 'ShortTermInvestments', 'AvailableForSaleSecuritiesDebtSecuritiesCurrent'] },
-  deudaCorriente: { tipo: 'saldo', unidad: 'USD', tags: ['LongTermDebtCurrent', 'DebtCurrent', 'LongTermDebtAndCapitalLeaseObligationsCurrent'] },
+  deudaCorriente: { tipo: 'saldo', unidad: 'USD', tags: ['DebtCurrent', 'LongTermDebtCurrent', 'LongTermDebtAndCapitalLeaseObligationsCurrent'] },
   deudaLargoPlazo: { tipo: 'saldo', unidad: 'USD', tags: ['LongTermDebtNoncurrent', 'LongTermDebtAndCapitalLeaseObligations'] },
   deudaCortoPlazoOtra: { tipo: 'saldo', unidad: 'USD', tags: ['ShortTermBorrowings', 'CommercialPaper'] },
   gastosNoFinancieros: { tipo: 'flujo', unidad: 'USD', derivable: true, tags: ['NoninterestExpense'] },

@@ -36,15 +36,23 @@ test('FCF con CFO de una fuente y CAPEX de otra: se calcula pero la mezcla queda
   assert.equal(f.v, 70); assert.match(f.mezcla, /sec y yahoo/); assert.deepEqual(f.fuentes, ['sec', 'yahoo']);
   assert.ok(f.entradas.every((e) => e.fuente && e.periodo));
 });
-test('Yahoo: el CAPEX no usa CapitalExpenditure (incluye intangibles) y los ingresos admiten OperatingRevenue', () => {
-  assert.ok(!YAHOO.capex.includes('CapitalExpenditure')); assert.ok(YAHOO.ingresos.includes('OperatingRevenue'));
+test('Yahoo: ingresos admiten OperatingRevenue; el CAPEX se guarda tal cual y se corrige con los intangibles', () => {
+  assert.ok(YAHOO.ingresos.includes('OperatingRevenue')); assert.deepEqual(YAHOO.capex, ['CapitalExpenditure']);
   const r = normalizarTimeseries([
     { meta: { type: ['annualOperatingRevenue'] }, annualOperatingRevenue: [{ asOfDate: FIN, currencyCode: 'EUR', reportedValue: { raw: 53949 } }] },
     { meta: { type: ['annualCapitalExpenditure'] }, annualCapitalExpenditure: [{ asOfDate: FIN, currencyCode: 'EUR', reportedValue: { raw: -5217 } }] },
-    { meta: { type: ['annualPurchaseOfPPE'] }, annualPurchaseOfPPE: [{ asOfDate: FIN, currencyCode: 'EUR', reportedValue: { raw: -4832 } }] },
   ], { obtenido: '2026-12-15' });
   assert.equal(r.anual[FIN].ingresos.v, 53949); assert.equal(r.anual[FIN].ingresos.tag, 'annualOperatingRevenue');
-  assert.equal(r.anual[FIN].capex.v, -4832);
+  assert.equal(r.anual[FIN].capex.v, -5217); assert.equal(r.anual[FIN].capex.tag, 'annualCapitalExpenditure');
+});
+test('CAPEX de Yahoo (inmovilizado + intangibles) → capex material restando intangibles de la misma fuente (JNJ 5.217 − 385 = 4.832)', () => {
+  const c = completar({ capex: yh(-5217, 'annualCapitalExpenditure'), capexIntangibles: yh(-385, 'annualPurchaseOfIntangibles'), flujoOperativo: sec(24530) }, 'industrial', FIN);
+  assert.equal(c.capex.v, -4832); assert.equal(c.capex.formula, 'capexMaterial'); assert.deepEqual(c.capex.fuentes, ['yahoo']);
+  assert.equal(c.flujoLibre.v, 24530 - 4832);
+});
+test('NEE: sin intangibles informados el CAPEX del proveedor se usa completo (no se toma PurchaseOfPPE, que es solo una parte)', () => {
+  const c = completar({ capex: yh(-9274, 'annualCapitalExpenditure'), flujoOperativo: sec(12485) }, 'industrial', FIN);
+  assert.equal(c.capex.v, -9274); assert.equal(c.flujoLibre.v, 12485 - 9274);
 });
 
 // ---------- B y C. NEE / IBE: el balance cuadra con el patrimonio TOTAL, sin tocar la tolerancia ----------
@@ -170,4 +178,27 @@ test('el validador detecta que una deuda neta manipulada no coincide con el rec�
   const inf = informe({ deudaCorriente: sec(10), deudaLargoPlazo: sec(40), efectivo: sec(20), ingresos: sec(100), beneficioNeto: sec(5) });
   a0(inf).metricas.deudaNeta.v = 999;
   assert.ok(resumenValidacion([verificarInforme(inf)]).bloqueantes.some((x) => /deudaNeta/.test(x)));
+});
+
+// ---------- deuda de la SEC: sin doble conteo ----------
+test('JNJ: «préstamos a corto plazo» (8.495) engloban la parte corriente de la deuda a largo plazo (2.000): deuda = 8.495 + 39.438 = 47.933', () => {
+  const c = completar({ deudaCorriente: sec(2000, 'LongTermDebtCurrent'), deudaCortoPlazoOtra: sec(8495, 'ShortTermBorrowings'), deudaLargoPlazo: sec(39438) }, 'industrial', FIN);
+  assert.equal(c.deudaFinanciera.v, 47933);
+});
+test('AAPL: el papel comercial se SUMA a la parte corriente de la deuda a largo plazo (9.906 + 68.208 + 1.997)', () => {
+  const c = completar({ deudaCorriente: sec(9906, 'LongTermDebtCurrent'), deudaCortoPlazoOtra: sec(1997, 'CommercialPaper'), deudaLargoPlazo: sec(68208) }, 'industrial', FIN);
+  assert.equal(c.deudaFinanciera.v, 80111);
+});
+test('la deuda SEC se contrasta con el total del proveedor como referencia externa', () => {
+  const inf = informe({ deudaCorriente: sec(8495, 'DebtCurrent'), deudaLargoPlazo: sec(39438), deudaTotal: yh(47933, 'annualTotalDebt'), efectivo: sec(1), ingresos: sec(1), beneficioNeto: sec(1) });
+  // con SEC (componentes) y Yahoo (total) la fusión guarda el total de Yahoo como referencia
+  const mix = construirInforme({ sec: { ...crudos({ deudaCorriente: sec(8495, 'DebtCurrent'), deudaLargoPlazo: sec(39438), efectivo: sec(1), ingresos: sec(1), beneficioNeto: sec(1) }).sec }, yahoo: { ...crudos({ deudaTotal: yh(47933, 'annualTotalDebt') }, 'yahoo').yahoo } }, meta(), { ahora: AHORA });
+  const r = a0(mix).referenciasExternas.find((x) => x.concepto === 'deudaTotal');
+  assert.ok(r && r.coincide, JSON.stringify(a0(mix).referenciasExternas)); assert.ok(inf);
+});
+test('banca: la deuda neta con arrendamientos tampoco aplica y las cifras industriales quedan marcadas como no comparables', () => {
+  const inf = informe({ ingresos: yh(10), beneficioNeto: yh(1), activos: yh(100), flujoLibre: yh(-50), deudaTotal: yh(5) }, 'yahoo', 'financiero', 'IBEX 35');
+  assert.equal(a0(inf).metricas.deudaNetaConArrendamientos.estado, ESTADOS.NO_APLICA);
+  assert.match(inf.datos.anual[0].items.flujoLibre.noComparable, /no comparable/);
+  assert.ok(validarInforme(inf).ok);
 });

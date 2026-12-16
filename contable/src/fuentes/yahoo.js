@@ -13,8 +13,9 @@ export const YAHOO = Object.freeze({
   amortizaciones: ['ReconciledDepreciation', 'DepreciationAndAmortization', 'DepreciationAmortizationDepletion'], ebitda: ['EBITDA'],
   antesImpuestos: ['PretaxIncome'], impuestos: ['TaxProvision'], gastosFinancieros: ['InterestExpense'], beneficioNeto: ['NetIncome'],
   flujoOperativo: ['OperatingCashFlow'], flujoLibre: ['FreeCashFlow'],
-  // CAPEX = compras de inmovilizado material (comparable con la etiqueta de la SEC). `CapitalExpenditure` de Yahoo suma también intangibles: no se usa para el CAPEX (ver LIMITACIONES.md, caso JNJ).
-  capex: ['PurchaseOfPPE', 'NetPPEPurchaseAndSale'], capexIntangibles: ['PurchaseOfIntangibles', 'NetIntangiblesPurchaseAndSale'],
+  // `CapitalExpenditure` de Yahoo = inmovilizado material + intangibles (caso JNJ: 4.832 + 385). Se guarda tal cual y el agente le resta los intangibles
+  // (misma fuente) para obtener un CAPEX comparable con el de la SEC. `PurchaseOfPPE` NO sirve de base: en algunas empresas (NEE) es solo una parte del CAPEX.
+  capex: ['CapitalExpenditure'], capexIntangibles: ['PurchaseOfIntangibles', 'NetIntangiblesPurchaseAndSale'],
   deterioros: ['ImpairmentOfCapitalAssets', 'AssetImpairmentCharge'], partidasExtraordinarias: ['TotalUnusualItems'],
   bpa: ['DilutedEPS'], accionesMedias: ['DilutedAverageShares'], accionesCirculacion: ['OrdinarySharesNumber', 'ShareIssued'],
   activos: ['TotalAssets'], activosCorrientes: ['CurrentAssets'], pasivos: ['TotalLiabilitiesNetMinorityInterest'], pasivosCorrientes: ['CurrentLiabilities'],
