@@ -192,7 +192,7 @@ test('AAPL: el papel comercial se SUMA a la parte corriente de la deuda a largo 
 test('la deuda SEC se contrasta con el total del proveedor como referencia externa', () => {
   const inf = informe({ deudaCorriente: sec(8495, 'DebtCurrent'), deudaLargoPlazo: sec(39438), deudaTotal: yh(47933, 'annualTotalDebt'), efectivo: sec(1), ingresos: sec(1), beneficioNeto: sec(1) });
   // con SEC (componentes) y Yahoo (total) la fusión guarda el total de Yahoo como referencia
-  const mix = construirInforme({ sec: { ...crudos({ deudaCorriente: sec(8495, 'DebtCurrent'), deudaLargoPlazo: sec(39438), efectivo: sec(1), ingresos: sec(1), beneficioNeto: sec(1) }).sec }, yahoo: { ...crudos({ deudaTotal: yh(47933, 'annualTotalDebt') }, 'yahoo').yahoo } }, meta(), { ahora: AHORA });
+  const mix = construirInforme({ sec: { ...crudos({ deudaCorriente: sec(8495, 'DebtCurrent'), deudaLargoPlazo: sec(39438), efectivo: sec(1), ingresos: sec(1), beneficioNeto: sec(1) }).sec }, yahoo: { ...crudos({ deudaTotal: yh(47933, 'annualTotalDebt') }, 'yahoo').yahoo, moneda: 'USD' } }, meta(), { ahora: AHORA });
   const r = a0(mix).referenciasExternas.find((x) => x.concepto === 'deudaTotal');
   assert.ok(r && r.coincide, JSON.stringify(a0(mix).referenciasExternas)); assert.ok(inf);
 });
