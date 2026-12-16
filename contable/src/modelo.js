@@ -9,11 +9,12 @@
 //     ausente           no hay dato (v = null; nunca se sustituye por 0 ni por una estimación silenciosa)
 //     no_significativo  el cálculo existe pero no tiene sentido (p. ej. ratio sobre EBITDA negativo)
 //     no_aplica         la métrica no es comparable en el perfil sectorial de la empresa (p. ej. EBITDA en un banco)
+//     inconsistente     hay datos pero no concilian entre sí (p. ej. deuda total que no cuadra con sus componentes): v = null y NO alimenta otros cálculos
 // Las interpretaciones de una IA NUNCA son datos: viven en otro bloque del informe (`interpretacion`) y no tienen cifras propias.
 
 export const ESTADOS = Object.freeze({
   VERIFICADO: 'verificado', PROVEEDOR: 'proveedor', CALCULADO: 'calculado', ESTIMADO: 'estimado',
-  AUSENTE: 'ausente', NO_SIGNIFICATIVO: 'no_significativo', NO_APLICA: 'no_aplica',
+  AUSENTE: 'ausente', NO_SIGNIFICATIVO: 'no_significativo', NO_APLICA: 'no_aplica', INCONSISTENTE: 'inconsistente',
 });
 
 // Conceptos canónicos (los mismos para todas las fuentes). tipo: flujo (periodo), saldo (a fecha de cierre), accion (por acción), acciones (nº).
@@ -29,7 +30,8 @@ export const CONCEPTOS = Object.freeze({
   gastosFinancieros: { nombre: 'Gastos financieros', tipo: 'flujo' },
   beneficioNeto: { nombre: 'Beneficio neto', tipo: 'flujo' },
   flujoOperativo: { nombre: 'Flujo de caja operativo', tipo: 'flujo' },
-  capex: { nombre: 'CAPEX', tipo: 'flujo' },
+  capex: { nombre: 'CAPEX (compras de inmovilizado material)', tipo: 'flujo' },
+  capexIntangibles: { nombre: 'Compras de activos intangibles', tipo: 'flujo' },
   flujoLibre: { nombre: 'Flujo de caja libre', tipo: 'flujo' },
   deterioros: { nombre: 'Deterioros de activos', tipo: 'flujo' },
   partidasExtraordinarias: { nombre: 'Partidas extraordinarias', tipo: 'flujo' },
@@ -40,16 +42,28 @@ export const CONCEPTOS = Object.freeze({
   activosCorrientes: { nombre: 'Activos corrientes', tipo: 'saldo' },
   pasivos: { nombre: 'Pasivos totales', tipo: 'saldo' },
   pasivosCorrientes: { nombre: 'Pasivos corrientes', tipo: 'saldo' },
-  patrimonio: { nombre: 'Patrimonio neto', tipo: 'saldo' },
+  patrimonio: { nombre: 'Patrimonio neto atribuible a la matriz', tipo: 'saldo' },
+  patrimonioTotal: { nombre: 'Patrimonio neto total (incluye minoritarios)', tipo: 'saldo' },
+  minoritarios: { nombre: 'Intereses minoritarios', tipo: 'saldo' },
   efectivo: { nombre: 'Efectivo y equivalentes', tipo: 'saldo' },
+  inversionesCortoPlazo: { nombre: 'Inversiones financieras a corto plazo', tipo: 'saldo' },
   efectivoEInversiones: { nombre: 'Efectivo e inversiones a corto plazo', tipo: 'saldo' },
-  deudaTotal: { nombre: 'Deuda financiera total', tipo: 'saldo' },
+  deudaTotal: { nombre: 'Deuda total tal como la informa la fuente (puede incluir arrendamientos)', tipo: 'saldo' },
+  deudaFinanciera: { nombre: 'Deuda financiera sin arrendamientos (conciliada)', tipo: 'saldo' },
+  deudaConArrendamientos: { nombre: 'Deuda financiera con arrendamientos (conciliada)', tipo: 'saldo' },
+  arrendamientos: { nombre: 'Pasivos por arrendamientos', tipo: 'saldo' },
+  deudaCortoPlazoOtra: { nombre: 'Papel comercial y préstamos a corto plazo', tipo: 'saldo' },
   deudaCorriente: { nombre: 'Deuda a corto plazo', tipo: 'saldo' },
   deudaLargoPlazo: { nombre: 'Deuda a largo plazo', tipo: 'saldo' },
   inventarios: { nombre: 'Inventarios', tipo: 'saldo' },
   clientes: { nombre: 'Cuentas a cobrar', tipo: 'saldo' },
   fondoComercio: { nombre: 'Fondo de comercio', tipo: 'saldo' },
+  // banca (solo se piden y calculan en el perfil financiero)
+  gastosNoFinancieros: { nombre: 'Gastos de explotación bancarios (no por intereses)', tipo: 'flujo' },
+  valorContableTangible: { nombre: 'Valor contable tangible', tipo: 'saldo' },
 });
+// Conceptos que solo existen para el perfil financiero (no se piden a Yahoo para el resto, para no alargar la petición)
+export const CONCEPTOS_BANCA = Object.freeze(['gastosNoFinancieros', 'valorContableTangible']);
 export const ID_CONCEPTOS = Object.freeze(Object.keys(CONCEPTOS));
 
 const RANGO = { alta: 3, media: 2, baja: 1 };

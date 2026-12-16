@@ -56,12 +56,11 @@ jobs:
           npm test
 
   validacion-real:
-    name: Validación informativa con datos reales (solo lectura)
+    name: Validación con datos reales (solo lectura; los errores de datos bloquean)
     if: github.event_name == 'pull_request'
     needs: pruebas
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    continue-on-error: true
     permissions:
       contents: read
     steps:
@@ -78,10 +77,19 @@ jobs:
           CONTABLE_NARRADOR: reglas
         run: |
           SIMBOLOS="AAPL MSFT JNJ KO JPM NEE SAN.MC ITX.MC IBE.MC TEF.MC REP.MC BBVA.MC"
-          node contable/cli.js actualizar $SIMBOLOS --forzar --minutos=10 || true
+          # Los fallos de descarga son de INFRAESTRUCTURA (no de datos): se avisan, pero no se confunden con errores contables.
+          node contable/cli.js actualizar $SIMBOLOS --forzar --minutos=10 || echo "::warning title=descarga incompleta (infraestructura)::la descarga terminó con errores; los informes que falten harán la validación no concluyente"
           node contable/cli.js cobertura || true
-          node contable/cli.js validar-real $SIMBOLOS --md="$RUNNER_TEMP/validacion.md" || echo "::warning::Hay chequeos que no coinciden: revisar el informe"
+          # Contrato del informe: estados, fórmulas, trazabilidad (un incumplimiento SÍ bloquea)
+          node contable/cli.js validar
+          set +e
+          node contable/cli.js validar-real $SIMBOLOS --md="$RUNNER_TEMP/validacion.md"
+          COD=$?
+          set -e
           [ -f "$RUNNER_TEMP/validacion.md" ] && cat "$RUNNER_TEMP/validacion.md" >> "$GITHUB_STEP_SUMMARY"
+          # 1 = errores de datos/cálculo (bloquean) · 2 = faltan informes por fallo de descarga (no concluyente) · 0 = sin bloqueantes (puede haber avisos y limitaciones conocidas)
+          if [ "$COD" = "1" ]; then echo "::error title=errores de datos que bloquean la publicación::ver el informe de validación"; exit 1; fi
+          if [ "$COD" = "2" ]; then echo "::warning title=validación no concluyente::faltan informes por fallos de descarga (infraestructura)"; fi
       - name: Resumen compacto en anotaciones (legible sin descargar el artefacto)
         if: always()
         env:
@@ -92,32 +100,6 @@ jobs:
         env:
           CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
         run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" SAN.MC ITX.MC IBE.MC TEF.MC REP.MC BBVA.MC || true
-      - name: Diagnóstico SEC - capex y flujo (JNJ)
-        if: always()
-        env:
-          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-        run: node contable/herramientas/diagnostico-sec.mjs '^(Payments(To)?(Acquire|For).*(Property|Productive|Intangible|Software|Capital|Plant)|NetCashProvidedByUsedInOperating|PaymentsToAcquirePropertyPlantAndEquipment)' JNJ NEE || true
-      - name: Diagnóstico SEC - minoritarios y patrimonio (NEE, JNJ)
-        if: always()
-        env:
-          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-        run: node contable/herramientas/diagnostico-sec.mjs '^(Liabilities$|LiabilitiesAndStockholdersEquity|StockholdersEquity|MinorityInterest|.*Redeemable.*|.*Noncontrolling.*|TemporaryEquity.*|Assets$)' NEE JNJ || true
-      - name: Diagnóstico SEC - caja y deuda (AAPL, KO)
-        if: always()
-        env:
-          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-        run: node contable/herramientas/diagnostico-sec.mjs '^(Cash|MarketableSecurities|ShortTermInvestments|CommercialPaper|LongTermDebt|ShortTermBorrowings|DebtCurrent|DebtInstrumentCarrying|NotesPayable|LongTermNotes|OtherLongTermDebt|LoansPayable|FinanceLease|OperatingLease)' AAPL KO || true
-      - name: Diagnóstico SEC - bancos (JPM)
-        if: always()
-        env:
-          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-        run: node contable/herramientas/diagnostico-sec.mjs '^(Deposits$|LoansAndLeasesReceivableNetReportedAmount|InterestIncomeExpenseNet|NoninterestExpense$|Revenues$|ProvisionForLoanLeaseAndOtherLosses|AllowanceForLoanAndLeaseLosses|NonperformingFinancingReceivable|CommonEquityTier|Tier1|StockholdersEquity$|Goodwill$|IntangibleAssets)' JPM || true
-      - name: Diagnóstico de tipos de Yahoo (deuda, patrimonio, capex)
-        if: always()
-        run: node contable/herramientas/diagnostico-yahoo-valores.mjs ITX.MC IBE.MC JNJ TEF.MC || true
-      - name: Diagnóstico de tipos de Yahoo (bancos)
-        if: always()
-        run: node contable/herramientas/diagnostico-yahoo-valores.mjs --bancos SAN.MC BBVA.MC JPM || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -191,6 +173,8 @@ jobs:
           [ "$NARRAR" = "true" ] && ARGS="$ARGS --narrar"
           node contable/cli.js actualizar $ARGS
           node contable/cli.js validar
+          # Los errores de datos o de cálculo (bloqueantes) impiden publicar en contable-datos; los avisos y las limitaciones conocidas no.
+          node contable/cli.js validar-real
           node contable/cli.js cobertura
 
       - name: Guardar datos (rama contable-datos, único destino de escritura)

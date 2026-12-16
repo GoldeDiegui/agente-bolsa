@@ -9,15 +9,18 @@ import { pedir, limitador } from './red.js';
 const UA = 'Mozilla/5.0';
 // Nombres de Yahoo por concepto (en orden de preferencia; se piden todos y vale el primero que traiga datos)
 export const YAHOO = Object.freeze({
-  ingresos: ['TotalRevenue'], costeVentas: ['CostOfRevenue'], beneficioBruto: ['GrossProfit'], resultadoOperativo: ['OperatingIncome'],
+  ingresos: ['TotalRevenue', 'OperatingRevenue'], costeVentas: ['CostOfRevenue'], beneficioBruto: ['GrossProfit'], resultadoOperativo: ['OperatingIncome'],
   amortizaciones: ['ReconciledDepreciation', 'DepreciationAndAmortization', 'DepreciationAmortizationDepletion'], ebitda: ['EBITDA'],
   antesImpuestos: ['PretaxIncome'], impuestos: ['TaxProvision'], gastosFinancieros: ['InterestExpense'], beneficioNeto: ['NetIncome'],
-  flujoOperativo: ['OperatingCashFlow'], capex: ['CapitalExpenditure'], flujoLibre: ['FreeCashFlow'],
+  flujoOperativo: ['OperatingCashFlow'], flujoLibre: ['FreeCashFlow'],
+  // CAPEX = compras de inmovilizado material (comparable con la etiqueta de la SEC). `CapitalExpenditure` de Yahoo suma también intangibles: no se usa para el CAPEX (ver LIMITACIONES.md, caso JNJ).
+  capex: ['PurchaseOfPPE', 'NetPPEPurchaseAndSale'], capexIntangibles: ['PurchaseOfIntangibles', 'NetIntangiblesPurchaseAndSale'],
   deterioros: ['ImpairmentOfCapitalAssets', 'AssetImpairmentCharge'], partidasExtraordinarias: ['TotalUnusualItems'],
   bpa: ['DilutedEPS'], accionesMedias: ['DilutedAverageShares'], accionesCirculacion: ['OrdinarySharesNumber', 'ShareIssued'],
   activos: ['TotalAssets'], activosCorrientes: ['CurrentAssets'], pasivos: ['TotalLiabilitiesNetMinorityInterest'], pasivosCorrientes: ['CurrentLiabilities'],
-  patrimonio: ['StockholdersEquity'], efectivo: ['CashAndCashEquivalents'], efectivoEInversiones: ['CashCashEquivalentsAndShortTermInvestments'],
-  deudaTotal: ['TotalDebt'], deudaCorriente: ['CurrentDebt'], deudaLargoPlazo: ['LongTermDebt'], inventarios: ['Inventory'], clientes: ['AccountsReceivable'], fondoComercio: ['Goodwill'],
+  patrimonio: ['StockholdersEquity'], patrimonioTotal: ['TotalEquityGrossMinorityInterest'], minoritarios: ['MinorityInterest'], efectivo: ['CashAndCashEquivalents'], efectivoEInversiones: ['CashCashEquivalentsAndShortTermInvestments'],
+  deudaTotal: ['TotalDebt'], arrendamientos: ['CapitalLeaseObligations'], deudaCorriente: ['CurrentDebt'], deudaLargoPlazo: ['LongTermDebt'], inventarios: ['Inventory'], clientes: ['AccountsReceivable'], fondoComercio: ['Goodwill'],
+  valorContableTangible: ['TangibleBookValue'],
 });
 // Claves cortas de la caché del repositorio (fundamentals.js → STMT_FIELDS) → concepto canónico
 export const CLAVES_CACHE_REPO = Object.freeze({

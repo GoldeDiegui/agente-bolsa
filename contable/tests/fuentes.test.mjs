@@ -45,7 +45,7 @@ test('Yahoo: adaptador de la caché del repositorio', () => {
 });
 test('Yahoo: la petición complementaria solo pide los conceptos indicados', () => {
   const u = urlTimeseries('SAN.MC', ['capex']);
-  assert.match(u, /annualCapitalExpenditure/); assert.doesNotMatch(u, /TotalRevenue/);
+  assert.match(u, /annualPurchaseOfPPE/); assert.doesNotMatch(u, /CapitalExpenditure/); assert.doesNotMatch(u, /TotalRevenue/);
 });
 test('Yahoo: unir orígenes conserva lo del primero en caso de repetición', () => {
   const a = normalizarCacheRepo(cacheRepoSintetica()), b = normalizarTimeseries(yahooSintetico(), { obtenido: '2024-03-09' });

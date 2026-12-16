@@ -3,6 +3,7 @@
 // Los títulos NO contienen cifras (para que un narrador pueda citarlos sin riesgo); el detalle sí, y lo formatea el código.
 import { tieneValor, confianzaDe, minConfianza, diasEntre, aFecha } from './modelo.js';
 import { pct, pp, veces, numero, importe, dias as fdias } from './formato.js';
+import { completar, verificarBalance } from './calculos.js';
 
 const ORDEN = { alta: 0, media: 1, baja: 2 };
 export const NO_EVALUABLE = Object.freeze([
@@ -55,7 +56,7 @@ export function detectarAnomalias(ds, calc, { ahora = Date.now() } = {}) {
       const dv = val(c0.devengos);
       if (dv != null && dv > 0.1) A.push(mkAlerta('devengos-altos', 'Devengos elevados sobre los activos', dv > 0.15 ? 'alta' : 'media', 'caja', `(Beneficio neto − flujo operativo) / activos = ${pct(dv)}: parte del beneficio no se ha convertido en caja.`, [ev('devengos', fin0, dv)], '> 10 %', [c0.devengos]));
       if (industrial && c1) {
-        const f0 = val(it(a0).flujoLibre) ?? val(completarFcf(it(a0))), f1 = val(it(a1).flujoLibre) ?? val(completarFcf(it(a1)));
+        const f0 = val(completar(it(a0), perfil, a0.fin).flujoLibre), f1 = val(completar(it(a1), perfil, a1.fin).flujoLibre);
         if (f0 != null && f1 != null && f0 < 0 && f1 < 0 && val(it(a0).beneficioNeto) > 0) A.push(mkAlerta('fcf-negativo-recurrente', 'Flujo de caja libre negativo con beneficios positivos', 'media', 'caja', `Flujo libre negativo dos ejercicios seguidos (${importe(f0, ds.moneda)} y ${importe(f1, ds.moneda)}) con beneficio neto positivo.`, [ev('flujoLibre', fin0, f0), ev('flujoLibre', a1.fin, f1)], 'fcf < 0 dos ejercicios', [it(a0).flujoOperativo, it(a0).capex]));
       }
     }
@@ -106,10 +107,11 @@ export function detectarAnomalias(ds, calc, { ahora = Date.now() } = {}) {
     const i0 = it(a0);
     const bruto = val(i0.beneficioBruto), ing = val(i0.ingresos);
     if ((ing != null && ing < 0) || (bruto != null && ing != null && bruto > ing * 1.0001 && ing > 0)) A.push(mkAlerta('signos-incoherentes', 'Cifras con signo o relación incoherente', 'media', 'datos', 'Ingresos negativos o beneficio bruto superior a los ingresos: revisar la fuente.', [ev('ingresos', fin0, ing), ev('beneficioBruto', fin0, bruto)], 'coherencia básica', [i0.ingresos, i0.beneficioBruto]));
-    if (i0.pasivos && i0.pasivos.estado !== 'calculado' && val(i0.activos) > 0 && val(i0.patrimonio) != null) {
-      const dif = Math.abs(val(i0.activos) - val(i0.pasivos) - val(i0.patrimonio)) / val(i0.activos);
-      if (dif > 0.05) A.push(mkAlerta('balance-descuadrado', 'El balance no cuadra con la fuente', 'baja', 'datos', `Activos − pasivos − patrimonio = ${pct(dif)} de los activos (puede deberse a intereses minoritarios que la fuente no incluye).`, [ev('descuadreBalance', fin0, dif)], '> 5 % de los activos', [i0.activos, i0.pasivos, i0.patrimonio]));
-    }
+    const ci0 = completar(i0, perfil, fin0);
+    const bal = verificarBalance(ci0);
+    if (bal.estado === 'no_cuadra') A.push(mkAlerta('balance-descuadrado', 'El balance no cuadra', 'media', 'datos', `Activos − pasivos − patrimonio total (${bal.via}) = ${pct(bal.difPct, 2)} de los activos (tolerancia ${pct(bal.tolerancia, 1)} solo por redondeo). Revisar extracción o mapeo.`, [ev('descuadreBalance', fin0, bal.difPct)], `> ${pct(bal.tolerancia, 1)} de los activos`, [i0.activos, i0.pasivos, i0.patrimonioTotal ?? i0.patrimonio]));
+    if (bal.estado === 'no_concluyente') A.push(mkAlerta('balance-no-concluyente', 'El balance no cuadra y faltan los minoritarios', 'baja', 'datos', `Activos − pasivos − patrimonio atribuible = ${pct(bal.difPct, 2)} de los activos; la fuente no informa los intereses minoritarios, que podrían explicarlo.`, [ev('descuadreBalance', fin0, bal.difPct)], `> ${pct(bal.tolerancia, 1)} de los activos`, [i0.activos, i0.pasivos, i0.patrimonio]));
+    if (ci0.deudaFinanciera?.estado === 'inconsistente') A.push(mkAlerta('deuda-inconsistente', 'La deuda total no concilia con sus componentes', 'media', 'datos', `${ci0.deudaFinanciera.motivo}. No se usa para la deuda neta ni otros ratios.`, [], 'total de deuda ≠ componentes (± 0,5 %)', [i0.deudaTotal]));
   }
   const hoy = aFecha(ahora);
   if (a0 && diasEntre(a0.fin, hoy) > 18 * 30) A.push(mkAlerta('datos-desactualizados', 'Último ejercicio anual muy antiguo', 'baja', 'datos', `El último ejercicio anual disponible cierra el ${a0.fin}.`, [ev('antiguedadDias', a0.fin, diasEntre(a0.fin, hoy))], '> 18 meses', []));

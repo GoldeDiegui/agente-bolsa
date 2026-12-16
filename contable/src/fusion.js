@@ -4,6 +4,7 @@ import { diasEntre } from './modelo.js';
 
 const CHEQUEO = ['ingresos', 'beneficioNeto', 'activos', 'patrimonio', 'flujoOperativo'];
 const TOL_FECHA = 10;           // Yahoo redondea los cierres a fin de mes; la SEC usa la fecha exacta (p. ej. 28-sep frente a 30-sep)
+const REFERENCIAS = new Set(['flujoLibre', 'capex', 'efectivoEInversiones', 'efectivo', 'deudaTotal', 'patrimonio']); // lo que Yahoo aporta como contraste cuando ya hay dato oficial
 const TOL_DISCREPANCIA = 0.02;  // diferencia relativa a partir de la cual se registra
 export const MAX_ANUAL = 6, MAX_TRIMESTRAL = 12; // se conserva un periodo más que los mostrados para poder calcular el crecimiento del más antiguo
 
@@ -24,10 +25,12 @@ function fusionarTipo(sec, yahoo, tipo, discrepancias, avisos) {
     for (const [concepto, d] of Object.entries(yitems)) {
       const s = p.items[concepto];
       if (!s) {
-        // la deuda de Yahoo incluye arrendamientos; si la SEC da deuda corriente y a largo plazo se usa esa para no mezclar definiciones
-        if (concepto === 'deudaTotal' && p.items.deudaCorriente && p.items.deudaLargoPlazo) { avisos.add('deuda: se usa la suma de la SEC (sin arrendamientos), no el total de Yahoo'); continue; }
+        // la deuda de Yahoo incluye arrendamientos; si la SEC da deuda corriente y a largo plazo se usa esa (el total de Yahoo queda como referencia externa)
+        if (concepto === 'deudaTotal' && p.items.deudaCorriente && p.items.deudaLargoPlazo) { (p.alt ??= {})[concepto] = d; avisos.add('deuda: se usa la suma de la SEC (sin arrendamientos), no el total de Yahoo'); continue; }
         p.items[concepto] = d; aporta = true; continue;
       }
+      // dato oficial ya existente: el de Yahoo no se descarta, queda como «referencia externa» para contrastar
+      if (REFERENCIAS.has(concepto) && typeof d.v === 'number') (p.alt ??= {})[concepto] = d;
       if (CHEQUEO.includes(concepto) && typeof s.v === 'number' && typeof d.v === 'number') {
         const dif = Math.abs(s.v - d.v) / Math.max(Math.abs(s.v), Math.abs(d.v), 1);
         if (dif > TOL_DISCREPANCIA) discrepancias.push({ tipo, concepto, fin: k, sec: s.v, yahoo: d.v, difPct: +(dif * 100).toFixed(1) });

@@ -6,7 +6,7 @@
 //   interpretacion  texto de un narrador (reglas o IA) SIN cifras propias; se añade aparte y nunca altera los bloques anteriores
 import crypto from 'node:crypto';
 import { fusionar } from './fusion.js';
-import { calcularEmpresa, completar, FORMULAS } from './calculos.js';
+import { calcularEmpresa, completar, compararReferencias, verificarBalance, FORMULAS } from './calculos.js';
 import { detectarAnomalias } from './anomalias.js';
 import { ESTADOS, tieneValor, confianzaDe, diasEntre, aFecha, sumarDias } from './modelo.js';
 import { pct, pp, veces, numero, importe } from './formato.js';
@@ -17,10 +17,10 @@ const VIGENCIA_DIAS = 14;
 
 // Conceptos que deberían existir para considerar «completo» un ejercicio, según perfil
 const CLAVE = {
-  industrial: ['ingresos', 'resultadoOperativo', 'beneficioNeto', 'flujoOperativo', 'capex', 'activos', 'activosCorrientes', 'pasivosCorrientes', 'patrimonio', 'efectivo', 'deudaTotal', 'amortizaciones'],
+  industrial: ['ingresos', 'resultadoOperativo', 'beneficioNeto', 'flujoOperativo', 'capex', 'activos', 'activosCorrientes', 'pasivosCorrientes', 'patrimonio', 'efectivo', 'deudaFinanciera', 'amortizaciones'],
   financiero: ['ingresos', 'beneficioNeto', 'activos', 'patrimonio', 'bpa'],
 };
-CLAVE.servicios_publicos = CLAVE.industrial; CLAVE.inmobiliario = ['ingresos', 'resultadoOperativo', 'beneficioNeto', 'flujoOperativo', 'activos', 'patrimonio', 'efectivo', 'deudaTotal'];
+CLAVE.servicios_publicos = CLAVE.industrial; CLAVE.inmobiliario = ['ingresos', 'resultadoOperativo', 'beneficioNeto', 'flujoOperativo', 'activos', 'patrimonio', 'efectivo', 'deudaFinanciera'];
 
 const sinFechas = (o) => JSON.parse(JSON.stringify(o, (k, v) => (k === 'obtenido' ? undefined : v)));
 const val = (d) => (tieneValor(d) ? d.v : null);
@@ -75,36 +75,102 @@ function resumen(ds, calc, ev, alertas, cal) {
   if (tieneValor(m0.ndEbitda)) cifras.push(`deuda neta/EBITDA de ${veces(m0.ndEbitda.v)}`);
   if (cifras.length) partes.push(`Cifras: ${cifras.join(', ')}.`);
   partes.push(`${ev.fortalezas.length} fortaleza(s) y ${ev.debilidades.length} debilidad(es) según las reglas; ${alertas.length} señal(es) a revisar${alertas[0] ? ` (la más relevante: ${alertas[0].titulo.toLowerCase()})` : ''}.`);
-  partes.push(`Calidad de los datos: ${cal.nivel} (cobertura ${pct(cal.cobertura, 0)}, fuente principal ${ds.fuentes.sec ? 'oficial (SEC)' : 'proveedor (Yahoo), sin contraste oficial'}).`);
+  const dm = cal.dimensiones;
+  partes.push(`Calidad de los datos: global ${cal.nivel}, el peor de cuatro dimensiones: cobertura ${dm.cobertura.nivel} (${pct(cal.cobertura, 0)}), fuente ${dm.fuente.nivel} (${pct(dm.fuente.porcentajeOficial, 0)} de los indicadores clave, oficial verificado), consistencia ${dm.consistencia.nivel}, actualidad ${dm.actualidad.nivel}.`);
   return partes.join(' ');
 }
 
-// ---------- calidad de los datos ----------
+// ---------- calidad de los datos: cuatro dimensiones SEPARADAS ----------
+//   cobertura     ¿cuántos indicadores clave tienen dato?            (tener muchos datos)
+//   fuente        ¿de dónde vienen? oficial verificado / proveedor / calculado / estimado / ausente   (tener datos fiables)
+//   consistencia  ¿cuadran las relaciones contables y las fórmulas?
+//   actualidad    ¿cómo de antiguo es el último periodo?
+// El nivel global es el PEOR de las cuatro: muchos campos rellenos con datos de proveedor o con descuadres no pueden dar «alto».
+const ORD = { alta: 3, media: 2, baja: 1 };
+const peor = (...n) => ['baja', 'media', 'alta'].find((x) => n.some((y) => y === x)) ?? 'baja';
+const NIVEL_GLOBAL = { alta: 'alto', media: 'medio', baja: 'bajo' };
+
+function clasificar(d) {
+  if (!d) return 'ausente';
+  switch (d.estado) {
+    case ESTADOS.VERIFICADO: return 'oficial_verificado';
+    case ESTADOS.PROVEEDOR: return 'proveedor';
+    case ESTADOS.CALCULADO: return d.confianza === 'alta' ? 'calculado_sobre_oficial' : 'calculado_sobre_proveedor';
+    case ESTADOS.ESTIMADO: return 'estimado';
+    case ESTADOS.INCONSISTENTE: return 'inconsistente';
+    case ESTADOS.NO_APLICA: return 'no_aplica';
+    default: return 'ausente';
+  }
+}
+
 function calidadDatos(ds, ahora, alertas) {
   const claves = CLAVE[ds.perfil] ?? CLAVE.industrial;
   const ultimos = ds.anual.slice(0, 3);
   let presentes = 0, total = 0;
-  for (const p of ultimos) for (const k of claves) { total++; const it = completar(p.items); if (tieneValor(it[k])) presentes++; }
+  for (const p of ultimos) { const it = completar(p.items, ds.perfil, p.fin); for (const k of claves) { total++; if (tieneValor(it[k])) presentes++; } }
   const cobertura = total ? presentes / total : 0;
-  const a0 = ds.anual[0] ? completar(ds.anual[0].items) : {};
-  const ausentes = claves.filter((k) => !tieneValor(a0[k]));
+  const a0 = ds.anual[0], c0 = a0 ? completar(a0.items, ds.perfil, a0.fin) : {};
+  const ausentes = claves.filter((k) => !tieneValor(c0[k]));
   const estados = {};
-  for (const d of Object.values(ds.anual[0]?.items ?? {})) estados[d.estado] = (estados[d.estado] ?? 0) + 1;
+  for (const d of Object.values(a0?.items ?? {})) estados[d.estado] = (estados[d.estado] ?? 0) + 1;
   const hoy = aFecha(ahora);
   const obt = Object.values(ds.fuentes).map((f) => f.obtenido).filter(Boolean).sort();
+
+  // B. fuente (sobre los indicadores clave del último ejercicio)
+  const clases = {};
+  for (const k of claves) (clases[clasificar(c0[k])] ??= []).push(k);
+  const n = (c) => (clases[c] ?? []).length;
+  const baseF = claves.length - n('no_aplica');
+  const oficial = n('oficial_verificado') + n('calculado_sobre_oficial');
+  const shareOficial = baseF ? oficial / baseF : 0;
+  const nivelFuente = shareOficial >= 0.85 ? 'alta' : shareOficial >= 0.5 ? 'media' : 'baja';
+
+  // C. consistencia
+  const chequeos = [];
+  if (a0) {
+    const bal = verificarBalance(c0);
+    chequeos.push({ id: 'balance', estado: { cuadra: 'ok', no_cuadra: 'fallo', no_concluyente: 'aviso', no_verificable: 'no_verificable' }[bal.estado], detalle: bal.estado === 'cuadra' ? `activos = pasivos + patrimonio total (dif. ${(bal.difPct * 100).toFixed(2)} %, vía ${bal.via})` : (bal.motivo ?? `dif. ${(bal.difPct * 100).toFixed(2)} % de los activos (vía ${bal.via})`) });
+    const dd = c0.deudaFinanciera;
+    if (dd?.estado === ESTADOS.INCONSISTENTE) chequeos.push({ id: 'deuda', estado: 'fallo', detalle: dd.motivo });
+    else if (dd?.conciliacion) chequeos.push({ id: 'deuda', estado: dd.conciliacion.startsWith('conciliada') ? 'ok' : 'no_verificable', detalle: dd.conciliacion });
+    if (c0.flujoLibre?.mezcla) chequeos.push({ id: 'flujoLibre-fuentes', estado: 'aviso', detalle: c0.flujoLibre.mezcla });
+    const refs = compararReferencias(a0, ds.perfil).filter((r) => !r.coincide);
+    for (const r of refs) chequeos.push({ id: `referencia-${r.concepto}`, estado: 'aviso', detalle: `${r.concepto}: calculado ${r.calculado} frente a ${r.fuenteReferencia} ${r.referencia} (${r.difPct} %): ${r.explicacion}` });
+  }
+  if (ds.discrepancias?.length) chequeos.push({ id: 'fuentes', estado: 'aviso', detalle: `${ds.discrepancias.length} cifra(s) difieren más de un 2 % entre SEC y Yahoo` });
+  const hayFallo = chequeos.some((c) => c.estado === 'fallo'), hayAviso = chequeos.some((c) => c.estado === 'aviso');
+  const verificables = chequeos.filter((c) => c.estado !== 'no_verificable').length;
+  const nivelConsistencia = hayFallo ? 'baja' : hayAviso || verificables === 0 ? 'media' : 'alta';
+
+  // D. actualidad
+  const edadAnual = a0 ? diasEntre(a0.fin, hoy) : null, edadTrim = ds.trimestral[0] ? diasEntre(ds.trimestral[0].fin, hoy) : null;
+  const nivelActualidad = edadAnual == null ? 'baja' : edadAnual <= 400 ? 'alta' : edadAnual <= 550 ? 'media' : 'baja';
+  const nivelCobertura = cobertura >= 0.85 ? 'alta' : cobertura >= 0.6 ? 'media' : 'baja';
+
+  const dims = { cobertura: nivelCobertura, fuente: nivelFuente, consistencia: nivelConsistencia, actualidad: nivelActualidad };
+  const global = peor(...Object.values(dims));
+  const motivoNivel = Object.entries(dims).filter(([, v]) => v === global && global !== 'alta').map(([k]) => k);
+
   const lim = [];
-  if (!ds.fuentes.sec) lim.push('Sin fuente oficial para esta empresa: todas las cifras proceden de un proveedor no oficial (Yahoo Finance) y no se han contrastado.');
-  if (ds.mercado === 'IBEX 35') lim.push('IBEX 35: la historia trimestral de Yahoo es irregular (muchas empresas publican semestralmente) y a veces solo hay 4-5 ejercicios.');
-  if (ds.perfil === 'financiero') lim.push('Perfil financiero: EBITDA, deuda neta, circulante, FCF y ROIC no se calculan por no ser comparables en banca y seguros.');
+  if (!ds.fuentes.sec) lim.push('Sin fuente oficial para esta empresa: todas las cifras proceden de un proveedor no oficial (Yahoo Finance) y NINGUNA está verificada.');
+  if (ds.mercado === 'IBEX 35') lim.push('IBEX 35: la historia trimestral de Yahoo es irregular (muchas empresas publican semestralmente) y a veces solo hay 4-5 ejercicios. Las cifras oficiales (ESEF/CNMV) aún no están integradas.');
+  if (ds.perfil === 'financiero') lim.push('Perfil financiero: EBITDA, deuda neta, circulante, FCF y ROIC son «no aplica»; los ratios bancarios (CET1, NPL, coste del riesgo…) solo aparecen si hay fuente oficial.');
   if (ds.perfil === 'inmobiliario') lim.push('Perfil inmobiliario: sin circulante ni rotaciones; no se calculan FFO ni valoraciones de activos.');
-  if (ds.fuentes.sec && ds.fuentes.yahoo) lim.push('Importes en la moneda de la fuente; la deuda de Yahoo incluye arrendamientos y la suma de la SEC no: no se mezclan en un mismo periodo.');
+  if (ds.fuentes.sec && ds.fuentes.yahoo) lim.push('SEC y Yahoo definen distinto algunas cifras (deuda con/sin arrendamientos, CAPEX con/sin intangibles): el cálculo usa una sola definición y declara las mezclas de fuente.');
   if (ds.anual.length < 5) lim.push(`Solo hay ${ds.anual.length} de los 5 ejercicios anuales buscados.`);
   if (ds.trimestral.length < 8) lim.push(`Solo hay ${ds.trimestral.length} de los 8 trimestres buscados.`);
   for (const a of ds.avisos ?? []) lim.push(a.charAt(0).toUpperCase() + a.slice(1) + '.');
-  const nivel = ds.fuentes.sec && cobertura >= 0.85 && !(ds.discrepancias?.length) ? 'alto' : cobertura >= 0.6 ? 'medio' : 'bajo';
   return {
-    nivel, cobertura: Number(cobertura.toFixed(3)), clave: claves, ausentes, estadosUltimoEjercicio: estados,
-    antiguedadDias: { ultimoAnual: ds.anual[0] ? diasEntre(ds.anual[0].fin, hoy) : null, ultimoTrimestre: ds.trimestral[0] ? diasEntre(ds.trimestral[0].fin, hoy) : null },
+    nivel: NIVEL_GLOBAL[global], motivoNivel,
+    nota: 'El nivel global es el peor de las cuatro dimensiones: tener muchos datos (cobertura) no equivale a tener datos fiables (fuente) ni coherentes (consistencia).',
+    dimensiones: {
+      cobertura: { nivel: nivelCobertura, valor: Number(cobertura.toFixed(3)), ausentes },
+      fuente: { nivel: nivelFuente, porcentajeOficial: Number(shareOficial.toFixed(3)), clases, principal: ds.fuentes.sec ? 'oficial (SEC) con huecos de proveedor' : 'proveedor no oficial (Yahoo), sin verificar' },
+      consistencia: { nivel: nivelConsistencia, chequeos },
+      actualidad: { nivel: nivelActualidad, ultimoAnual: a0?.fin ?? null, ultimoTrimestre: ds.trimestral[0]?.fin ?? null, antiguedadAnualDias: edadAnual, antiguedadTrimestreDias: edadTrim },
+    },
+    cobertura: Number(cobertura.toFixed(3)), clave: claves, ausentes, estadosUltimoEjercicio: estados,
+    antiguedadDias: { ultimoAnual: edadAnual, ultimoTrimestre: edadTrim },
     discrepancias: ds.discrepancias ?? [], reexpresiones: (ds.reexpresiones ?? []).length,
     vigenteHasta: obt.length ? sumarDias(obt[0], VIGENCIA_DIAS) : null,
     limitaciones: lim,
@@ -120,10 +186,11 @@ export function construirInforme(crudos, meta, { ahora = Date.now() } = {}) {
   const cal = calidadDatos(ds, ahora, alertas);
 
   const aSlice = ds.anual.slice(0, MOSTRAR_ANUAL), qSlice = ds.trimestral.slice(0, MOSTRAR_TRIMESTRAL);
-  const derivados = (p) => Object.fromEntries(Object.entries(completar(p.items)).filter(([k, d]) => d.estado === ESTADOS.CALCULADO && (!p.items[k] || p.items[k].estado !== ESTADOS.CALCULADO)));
+  const filaDatos = (p) => ({ fin: p.fin, origen: p.origen, items: p.items, ...(p.alt ? { referenciasExternas: p.alt } : {}) });
+  const derivados = (p) => Object.fromEntries(Object.entries(completar(p.items, ds.perfil, p.fin)).filter(([k, d]) => [ESTADOS.CALCULADO, ESTADOS.INCONSISTENTE].includes(d.estado) && (!p.items[k] || p.items[k].estado !== d.estado)));
   const calculos = {
     formulas: {},
-    anual: calc.anual.slice(0, MOSTRAR_ANUAL).map((c, i) => ({ fin: c.fin, derivados: derivados(aSlice[i]), metricas: c.metricas })),
+    anual: calc.anual.slice(0, MOSTRAR_ANUAL).map((c, i) => ({ fin: c.fin, derivados: derivados(aSlice[i]), metricas: c.metricas, referenciasExternas: compararReferencias(aSlice[i], ds.perfil), balance: verificarBalance(completar(aSlice[i].items, ds.perfil, aSlice[i].fin)) })),
     trimestral: calc.trimestral.slice(0, MOSTRAR_TRIMESTRAL).map((c, i) => ({ fin: c.fin, derivados: derivados(qSlice[i]), metricas: c.metricas })),
     ttm: calc.ttm, tendencias: calc.tendencias,
   };
@@ -137,7 +204,7 @@ export function construirInforme(crudos, meta, { ahora = Date.now() } = {}) {
     actualizadoEn: new Date(ahora).toISOString(),
     ejercicio: { ultimoAnual: ds.anual[0]?.fin ?? null, ultimoTrimestre: ds.trimestral[0]?.fin ?? null, etiqueta: ds.anual[0] ? `FY${ds.anual[0].fin.slice(0, 4)}` : null },
     fuentes: ds.fuentes,
-    datos: { anual: aSlice.map((p) => ({ fin: p.fin, origen: p.origen, items: p.items })), trimestral: qSlice.map((p) => ({ fin: p.fin, origen: p.origen, items: p.items })) },
+    datos: { anual: aSlice.map(filaDatos), trimestral: qSlice.map(filaDatos) },
     calculos,
     evaluacion: { origen: 'reglas', fortalezas: ev.fortalezas, debilidades: ev.debilidades, anomalias: alertas, noEvaluable, resumen: resumen(ds, calc, ev, alertas, cal) },
     calidadDatos: cal,
@@ -162,6 +229,7 @@ export function validarInforme(inf) {
     if ('estado' in nodo && 'v' in nodo) {
       datos++;
       if (!ESTADOS_VALIDOS.has(nodo.estado)) e.push(`${ruta}: estado «${nodo.estado}» no válido`);
+      if (nodo.fuente === 'yahoo' && nodo.estado === ESTADOS.VERIFICADO) e.push(`${ruta}: un dato de Yahoo nunca puede ser «verificado» (no es fuente oficial)`);
       const conValor = [ESTADOS.VERIFICADO, ESTADOS.PROVEEDOR, ESTADOS.CALCULADO, ESTADOS.ESTIMADO].includes(nodo.estado);
       if (conValor && !(typeof nodo.v === 'number' && Number.isFinite(nodo.v))) e.push(`${ruta}: valor no numérico en estado ${nodo.estado}`);
       if (!conValor && nodo.v !== null) e.push(`${ruta}: ${nodo.estado} debe tener v = null`);
@@ -190,6 +258,7 @@ export function resumenCompacto(inf) {
   return {
     simbolo: inf.empresa.simbolo, ejercicio: inf.ejercicio.etiqueta, actualizadoEn: inf.actualizadoEn, vigenteHasta: inf.calidadDatos.vigenteHasta,
     nivelDatos: inf.calidadDatos.nivel, cobertura: inf.calidadDatos.cobertura,
+    dimensiones: Object.fromEntries(Object.entries(inf.calidadDatos.dimensiones ?? {}).map(([k, v]) => [k, v.nivel])),
     ratios: { margenOperativo: v('margenOperativo'), margenNeto: v('margenNeto'), roe: v('roe'), roic: v('roic'), ndEbitda: v('ndEbitda'), conversionFcf: v('conversionFcf'), crecimientoIngresos: v('crecimientoIngresos') },
     fortalezas: inf.evaluacion.fortalezas.map((x) => x.id), debilidades: inf.evaluacion.debilidades.map((x) => x.id),
     anomalias: inf.evaluacion.anomalias.map((a) => ({ id: a.id, severidad: a.severidad })), resumen: inf.evaluacion.resumen,

@@ -37,8 +37,12 @@ async function main() {
     const lista = (pos.length ? pos.map((s) => leerInforme(s, dir)).filter(Boolean) : listarInformes(dir)).map((i) => verificarInforme(i, { refs }));
     const r = resumenValidacion(lista); const md = aMarkdown(lista);
     if (opt.md) fs.writeFileSync(opt.md, md); else console.log(md);
-    console.log(`\nResumen: ${r.empresas} empresa(s), ${r.chequeos} chequeos, ${r.fallos.length} fallo(s)`); r.fallos.forEach((x) => console.log(' ✗ ' + x));
-    process.exitCode = r.fallos.length ? 1 : 0;
+    const faltan = pos.filter((s) => !lista.some((v) => v.simbolo === s));
+    console.log(`\nResumen: ${r.empresas} empresa(s), ${r.chequeos} chequeos: ${r.bloqueantes.length} BLOQUEANTE(S), ${r.avisos.length} aviso(s), ${r.limitaciones.length} limitación(es) conocida(s)`);
+    r.bloqueantes.forEach((x) => console.log(' ✗ BLOQUEANTE ' + x)); r.avisos.forEach((x) => console.log(' ! aviso ' + x)); r.limitaciones.forEach((x) => console.log(' · limitación ' + x));
+    if (faltan.length) console.log(`::warning title=sin informe (infraestructura)::No hay informe de ${faltan.join(', ')}: fallo de descarga, no de datos`);
+    // salida 1 = errores de datos que bloquean la publicación; 2 = fallo de infraestructura (faltan informes), no concluyente; 0 = sin bloqueantes
+    process.exitCode = r.bloqueantes.length ? 1 : faltan.length ? 2 : 0;
   } else { console.log('Uso: node contable/cli.js <actualizar|recalcular|informe SIM|narrar SIM|cobertura|validar|validar-real> [--dir= --estado= --forzar --max=N --minutos=N --narrar]'); process.exitCode = cmd ? 2 : 0; }
 }
 async function narrarTodos(max) {

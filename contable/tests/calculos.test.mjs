@@ -24,12 +24,12 @@ test('perfil financiero: EBITDA/deuda neta no aplican', () => {
   assert.equal(m.ndEbitda.estado, ESTADOS.NO_APLICA); assert.equal(m.ndEbitda.v, null);
 });
 test('EBITDA no positivo → deuda neta/EBITDA no significativo', () => {
-  const m = metricasPeriodo(per('2023-12-31', { ingresos: 1000, resultadoOperativo: -50, amortizaciones: 10, deudaTotal: 300, efectivo: 100 }), {});
+  const m = metricasPeriodo(per('2023-12-31', { ingresos: 1000, resultadoOperativo: -50, amortizaciones: 10, deudaCorriente: 100, deudaLargoPlazo: 200, efectivo: 100 }), {});
   assert.equal(m.ndEbitda.estado, ESTADOS.NO_SIGNIFICATIVO); assert.equal(m.ndEbitda.v, null);
 });
-test('deuda total necesita ambos componentes', () => {
-  assert.equal(completar(d1({ deudaCorriente: 10 })).deudaTotal, undefined);
-  assert.equal(completar(d1({ deudaCorriente: 10, deudaLargoPlazo: 30 })).deudaTotal.v, 40);
+test('la deuda financiera necesita ambos componentes', () => {
+  assert.equal(completar(d1({ deudaCorriente: 10 })).deudaFinanciera, undefined);
+  assert.equal(completar(d1({ deudaCorriente: 10, deudaLargoPlazo: 30 })).deudaFinanciera.v, 40);
 });
 const d1 = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, d(v)]));
 test('flujo libre = operativo − |capex|', () => {

@@ -8,6 +8,7 @@ import { leerJson, leerCrudos, guardarCrudos, guardarInforme, escribirIndice, es
 import { construirInforme, validarInforme } from './informe.js';
 import { mapaTickerCik, descargarCompanyFacts, normalizarCompanyFacts } from './fuentes/sec.js';
 import { descargarYahoo, normalizarCacheRepo, unirYahoo, conceptosEnCacheRepo, YAHOO } from './fuentes/yahoo.js';
+import { CONCEPTOS_BANCA } from './modelo.js';
 
 const DIA = 86400e3;
 export const TTL = { sec: 7 * DIA, yahoo: 5 * DIA };
@@ -42,7 +43,9 @@ export async function actualizar({
   const res = { procesadas: 0, omitidas: 0, errores: [], sinTiempo: 0, informes: 0 };
   let ciks = null;
   const cubiertoPorCache = conceptosEnCacheRepo();
-  const faltan = Object.keys(YAHOO).filter((c) => !cubiertoPorCache.has(c));
+  // los conceptos bancarios solo se piden para el perfil financiero (no alargan la petición del resto)
+  const paraPerfil = (u) => Object.keys(YAHOO).filter((c) => u.perfil === 'financiero' || !CONCEPTOS_BANCA.includes(c));
+  const faltanDe = (u) => paraPerfil(u).filter((c) => !cubiertoPorCache.has(c));
 
   for (const u of orden) {
     if (res.procesadas >= maxEmpresas) break;
@@ -66,7 +69,7 @@ export async function actualizar({
         let y = normalizarCacheRepo(estado.cacheCuentas[u.simbolo]);
         try {
           // con caché del repositorio: solo se piden los conceptos que no trae; sin ella: se piden todos
-          const extra = await descargarYahoo(u.simbolo, { conceptos: y ? faltan : Object.keys(YAHOO), fetchFn });
+          const extra = await descargarYahoo(u.simbolo, { conceptos: y ? faltanDe(u) : paraPerfil(u), fetchFn });
           y = unirYahoo(y, extra);
         } catch (e) { errores.push(y ? `Yahoo (complemento): ${e.message}` : `Yahoo: ${e.message}`); }
         if (y) crudos.yahoo = y;
