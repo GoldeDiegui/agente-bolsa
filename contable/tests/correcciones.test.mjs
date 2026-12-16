@@ -185,6 +185,10 @@ test('JNJ: «préstamos a corto plazo» (8.495) engloban la parte corriente de l
   const c = completar({ deudaCorriente: sec(2000, 'LongTermDebtCurrent'), deudaCortoPlazoOtra: sec(8495, 'ShortTermBorrowings'), deudaLargoPlazo: sec(39438) }, 'industrial', FIN);
   assert.equal(c.deudaFinanciera.v, 47933);
 });
+test('JNJ (real): DebtCurrent 8.495 ya incluye el papel comercial (8.500 nominal): no se suma otra vez', () => {
+  const c = completar({ deudaCorriente: sec(8495, 'DebtCurrent'), deudaCortoPlazoOtra: sec(8500, 'CommercialPaper'), deudaLargoPlazo: sec(39438) }, 'industrial', FIN);
+  assert.equal(c.deudaFinanciera.v, 47933);
+});
 test('AAPL: el papel comercial se SUMA a la parte corriente de la deuda a largo plazo (9.906 + 68.208 + 1.997)', () => {
   const c = completar({ deudaCorriente: sec(9906, 'LongTermDebtCurrent'), deudaCortoPlazoOtra: sec(1997, 'CommercialPaper'), deudaLargoPlazo: sec(68208) }, 'industrial', FIN);
   assert.equal(c.deudaFinanciera.v, 80111);
