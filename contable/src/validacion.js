@@ -56,7 +56,10 @@ export function verificarInforme(inf, { refs = null } = {}) {
   if (!financiero) {
     // deuda financiera = corriente + largo plazo (+ papel comercial si la fuente lo informa)
     const dC = val(it, 'deudaCorriente'), dL = val(it, 'deudaLargoPlazo'), dO = val(it, 'deudaCortoPlazoOtra');
-    const deudaMan = dC != null && dL != null ? dC + dL + (dO ?? 0) : null;
+    // misma regla contable, escrita aparte: DebtCurrent ya incluye préstamos y papel comercial; ShortTermBorrowings ≥ parte corriente la engloba; el papel comercial se suma
+    const dOtag = it.deudaCortoPlazoOtra?.tag, dCtag = it.deudaCorriente?.tag;
+    const cur = dO == null || dCtag === 'DebtCurrent' ? dC : dOtag === 'ShortTermBorrowings' && dO >= dC ? dO : dC + dO;
+    const deudaMan = dC != null && dL != null ? cur + dL : null;
     const df = der.deudaFinanciera ?? it.deudaFinanciera;
     const incons = df?.estado === 'inconsistente';
     if (incons) {
