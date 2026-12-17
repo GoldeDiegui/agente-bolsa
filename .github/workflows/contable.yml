@@ -76,9 +76,10 @@ jobs:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
           CONTABLE_NARRADOR: reglas
         run: |
-          SIMBOLOS="AAPL MSFT JNJ KO JPM NEE SAN.MC ITX.MC IBE.MC TEF.MC REP.MC BBVA.MC"
+          # 12 empresas de la validación inicial + 15 de la ampliación (tecnología, industria, consumo, salud, energía, utilities, bancos, seguros, inmobiliario, IBEX)
+          SIMBOLOS="AAPL MSFT JNJ KO JPM NEE SAN.MC ITX.MC IBE.MC TEF.MC REP.MC BBVA.MC NVDA CAT PG PFE XOM DUK BAC HD T WMT SPG MET CABK.MC ACS.MC IAG.MC"
           # Los fallos de descarga son de INFRAESTRUCTURA (no de datos): se avisan, pero no se confunden con errores contables.
-          node contable/cli.js actualizar $SIMBOLOS --forzar --minutos=10 || echo "::warning title=descarga incompleta (infraestructura)::la descarga terminó con errores; los informes que falten harán la validación no concluyente"
+          node contable/cli.js actualizar $SIMBOLOS --forzar --minutos=12 || echo "::warning title=descarga incompleta (infraestructura)::la descarga terminó con errores; los informes que falten harán la validación no concluyente"
           node contable/cli.js cobertura || true
           # Contrato del informe: estados, fórmulas, trazabilidad (un incumplimiento SÍ bloquea)
           node contable/cli.js validar
@@ -100,6 +101,21 @@ jobs:
         env:
           CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
         run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" SAN.MC ITX.MC IBE.MC TEF.MC REP.MC BBVA.MC || true
+      - name: Resumen compacto en anotaciones (ampliación EE. UU. 1)
+        if: always()
+        env:
+          CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
+        run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" NVDA CAT PG PFE XOM DUK || true
+      - name: Resumen compacto en anotaciones (ampliación EE. UU. 2)
+        if: always()
+        env:
+          CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
+        run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" BAC HD T WMT SPG MET || true
+      - name: Resumen compacto en anotaciones (ampliación IBEX)
+        if: always()
+        env:
+          CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
+        run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" CABK.MC ACS.MC IAG.MC || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

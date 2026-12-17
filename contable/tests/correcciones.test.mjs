@@ -168,7 +168,7 @@ test('un dato de Yahoo nunca puede ser «verificado»: el contrato lo rechaza', 
   const inf = informe({ ingresos: yh(100), beneficioNeto: yh(10), activos: yh(1) }, 'yahoo');
   inf.datos.anual[0].items.ingresos.estado = ESTADOS.VERIFICADO;
   const r = validarInforme(inf);
-  assert.ok(!r.ok); assert.ok(r.errores.some((e) => /Yahoo nunca puede ser/.test(e)));
+  assert.ok(!r.ok); assert.ok(r.errores.some((e) => /solo un dato de una fuente oficial/.test(e)));
 });
 test('los parsers de Yahoo solo producen estado «proveedor»', () => {
   const r = normalizarTimeseries([{ meta: { type: ['annualTotalRevenue'] }, annualTotalRevenue: [{ asOfDate: FIN, currencyCode: 'EUR', reportedValue: { raw: 1 } }] }]);

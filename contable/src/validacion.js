@@ -113,6 +113,12 @@ export function verificarInforme(inf, { refs = null } = {}) {
   out.chequeos.push(simple('sin-valores-fantasma', cerosFalsos.length === 0, cerosFalsos.length ? 'DIFERENTE' : 'coincide', cerosFalsos.join(', ')));
   const yv = []; JSON.stringify(inf.datos, (k, v) => { if (v && v.fuente === 'yahoo' && v.estado === 'verificado') yv.push(k); return v; });
   out.chequeos.push(simple('yahoo-nunca-verificado', yv.length === 0, yv.length ? 'DIFERENTE' : 'coincide', 'ningún dato de Yahoo puede figurar como oficial verificado'));
+  {
+    const apt = inf.calidadDatos.aptitudDecisionesInversion, hayOficial = Boolean(inf.fuentes.sec);
+    out.aptitud = apt ? { apta: apt.apta, motivos: apt.motivos } : null;
+    const coherente = Boolean(apt) && (hayOficial || apt.apta === false) && (!apt.apta || (inf.calidadDatos.dimensiones?.fuente?.nivel === 'alta' && inf.calidadDatos.nivel !== 'bajo'));
+    out.chequeos.push(simple('aptitud-inversion', coherente, !apt ? 'sin indicador' : hayOficial || !apt.apta ? (apt.apta ? 'apta (fuente oficial, calidad suficiente)' : 'no apta (correcto, con motivos)') : 'DIFERENTE: apta sin fuente oficial', 'el indicador de aptitud para decisiones de inversión es coherente con la fuente y la calidad; sin fuente oficial nunca es apta'));
+  }
   if (!inf.fuentes.sec) out.chequeos.push(simple('fuente-oficial', false, 'sin contraste oficial', 'todas las cifras son de proveedor (Yahoo); aún no hay integración ESEF/CNMV', 'limitacion'));
   out.discrepanciasEntreFuentes = inf.calidadDatos.discrepancias;
   out.calidadDetalle = inf.calidadDatos.dimensiones;
@@ -141,8 +147,8 @@ export function aMarkdown(lista, { titulo = 'Validación con datos reales' } = {
   const f = (x) => (typeof x === 'number' ? new Intl.NumberFormat('es-ES', { maximumFractionDigits: 4 }).format(x) : x ?? 'n/d');
   const R = resumenValidacion(lista);
   const L = [`# ${titulo}`, '', `Bloqueantes: **${R.bloqueantes.length}** · Avisos: ${R.avisos.length} · Limitaciones conocidas: ${R.limitaciones.length}`, '',
-    '| Empresa | Perfil | Calidad global | Cobertura | Fuente | Consistencia | Actualidad |', '|---|---|---|---|---|---|---|',
-    ...lista.map((v) => `| ${v.simbolo} | ${v.perfil} | **${v.calidad?.global}** | ${v.calidad?.cobertura} | ${v.calidad?.fuente} | ${v.calidad?.consistencia} | ${v.calidad?.actualidad} |`), ''];
+    '| Empresa | Perfil | Calidad global | Cobertura | Fuente | Consistencia | Actualidad | Aptitud inversión |', '|---|---|---|---|---|---|---|---|',
+    ...lista.map((v) => `| ${v.simbolo} | ${v.perfil} | **${v.calidad?.global}** | ${v.calidad?.cobertura} | ${v.calidad?.fuente} | ${v.calidad?.consistencia} | ${v.calidad?.actualidad} | ${v.aptitud ? (v.aptitud.apta ? 'apta' : '**NO apta**') : 'n/d'} |`), ''];
   for (const v of lista) {
     L.push(`## ${v.simbolo} (${v.mercado}, perfil ${v.perfil}) — ejercicio ${v.ejercicio ?? 'n/d'} — fuentes: ${v.fuentes.join(', ') || 'ninguna'}`, '');
     L.push('| Concepto | Valor | Estado | Fuente | Etiqueta | Presentado | Obtenido |', '|---|---:|---|---|---|---|---|');

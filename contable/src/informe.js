@@ -77,6 +77,8 @@ function resumen(ds, calc, ev, alertas, cal) {
   partes.push(`${ev.fortalezas.length} fortaleza(s) y ${ev.debilidades.length} debilidad(es) según las reglas; ${alertas.length} señal(es) a revisar${alertas[0] ? ` (la más relevante: ${alertas[0].titulo.toLowerCase()})` : ''}.`);
   const dm = cal.dimensiones;
   partes.push(`Calidad de los datos: global ${cal.nivel}, el peor de cuatro dimensiones: cobertura ${dm.cobertura.nivel} (${pct(cal.cobertura, 0)}), fuente ${dm.fuente.nivel} (${pct(dm.fuente.porcentajeOficial, 0)} de los indicadores clave, oficial verificado), consistencia ${dm.consistencia.nivel}, actualidad ${dm.actualidad.nivel}.`);
+  const apt = cal.aptitudDecisionesInversion;
+  partes.push(apt.apta ? 'Apto para decisiones de inversión: fuente oficial verificada y sin dimensión de calidad baja.' : `NO APTO PARA DECISIONES DE INVERSIÓN: información contable no verificada (${apt.motivos[0]}).`);
   return partes.join(' ');
 }
 
@@ -101,6 +103,76 @@ function clasificar(d) {
     case ESTADOS.NO_APLICA: return 'no_aplica';
     default: return 'ausente';
   }
+}
+
+// ---------- actualidad ----------
+// Antes se medía SOLO el último ejercicio anual (≤400 días = «alta»): un dato de hace 351 días salía «alta» aunque hubiera trimestres
+// más recientes (o no los hubiera) y sin distinguir empresas trimestrales, semestrales o solo anuales.
+// Ahora: se toma el periodo MÁS RECIENTE disponible (anual o trimestral), se detecta la frecuencia de publicación por la separación entre
+// periodos y se compara con el ciclo + el retraso razonable de publicación. Además, un dato de más de 300 días no puede ser «alta» y el
+// último anual no puede estar atrasado respecto de su calendario (ejercicio + 120 días).
+export const ACTUALIDAD = Object.freeze({
+  ciclo: { trimestral: 91, semestral: 182, anual: 365 },
+  retraso: { trimestral: 60, semestral: 90, anual: 120 },
+  maxAlta: 300,
+  anualAtrasado: 365 + 120,
+  anualMuyAtrasado: 365 + 240,
+});
+export function detectarFrecuencia(periodos) {
+  const f = (periodos ?? []).map((p) => p.fin).filter(Boolean).sort().reverse();
+  if (f.length < 2) return { frecuencia: null, mediana: null };
+  const gaps = f.slice(0, 6).slice(1).map((x, i) => diasEntre(x, f[i])).sort((a, b) => a - b);
+  const mediana = gaps[Math.floor(gaps.length / 2)];
+  return { frecuencia: mediana <= 120 ? 'trimestral' : mediana <= 220 ? 'semestral' : 'anual', mediana };
+}
+export function evaluarActualidad(ds, hoy) {
+  const a0 = ds.anual[0], q0 = ds.trimestral[0];
+  const edadAnual = a0 ? diasEntre(a0.fin, hoy) : null, edadTrim = q0 ? diasEntre(q0.fin, hoy) : null;
+  const det = detectarFrecuencia(ds.trimestral);
+  const frecuencia = det.frecuencia ?? 'anual';
+  const edades = [edadAnual, edadTrim].filter((x) => x != null);
+  const edadReciente = edades.length ? Math.min(...edades) : null;
+  const periodoReferencia = edadReciente == null ? null : edadReciente === edadTrim ? { tipo: 'trimestral', fin: q0.fin } : { tipo: 'anual', fin: a0.fin };
+  const umbral = ACTUALIDAD.ciclo[frecuencia] + ACTUALIDAD.retraso[frecuencia];
+  const motivos = [];
+  let nivelPeriodo = 'baja';
+  if (edadReciente != null) {
+    nivelPeriodo = edadReciente <= Math.min(umbral, ACTUALIDAD.maxAlta) ? 'alta' : edadReciente <= umbral * 1.5 ? 'media' : 'baja';
+    if (edadReciente > ACTUALIDAD.maxAlta && edadReciente <= umbral) motivos.push(`el dato más reciente tiene ${edadReciente} días (más de ${ACTUALIDAD.maxAlta} días): no se considera actualidad alta aunque encaje con la frecuencia ${frecuencia}`);
+    else if (nivelPeriodo !== 'alta') motivos.push(`el periodo más reciente (${periodoReferencia.tipo}, ${periodoReferencia.fin}) tiene ${edadReciente} días; el umbral para frecuencia ${frecuencia} es ${umbral}`);
+  } else motivos.push('sin ningún periodo disponible');
+  let nivelAnual = 'alta';
+  if (edadAnual == null) nivelAnual = 'baja';
+  else if (edadAnual > ACTUALIDAD.anualMuyAtrasado) nivelAnual = 'baja';
+  else if (edadAnual > ACTUALIDAD.anualAtrasado) nivelAnual = 'media';
+  if (nivelAnual !== 'alta') motivos.push(`el último ejercicio anual (${a0?.fin ?? 'n/d'}) tiene ${edadAnual ?? 'n/d'} días: debería haberse publicado uno más reciente`);
+  const nivel = peor(nivelPeriodo, nivelAnual);
+  return {
+    nivel, criterio: 'periodo más reciente (anual o trimestral) frente a la frecuencia de publicación detectada; ver ACTUALIDAD en informe.js',
+    frecuenciaDetectada: det.frecuencia ?? 'sin trimestres suficientes (se asume anual)', separacionMedianaDias: det.mediana, umbralDias: umbral,
+    periodoReferencia, antiguedadReferenciaDias: edadReciente,
+    ultimoAnual: a0?.fin ?? null, ultimoTrimestre: q0?.fin ?? null, antiguedadAnualDias: edadAnual, antiguedadTrimestreDias: edadTrim,
+    motivos,
+  };
+}
+
+// ---------- aptitud para decisiones de inversión ----------
+// Indicador EXPLÍCITO y fail-closed: solo es «apta» una empresa con fuente oficial verificada (SEC) y sin dimensión de calidad «baja».
+// Un informe cuyos datos proceden solo de un proveedor (Yahoo) NUNCA puede ser apto, con independencia de lo completo o coherente que parezca.
+export function evaluarAptitud({ tieneFuenteOficial, dims, global }) {
+  const motivos = [];
+  if (!tieneFuenteOficial) motivos.push('sin fuente oficial: todas las cifras proceden de un proveedor no oficial (Yahoo Finance) y ninguna está verificada');
+  if (dims.fuente !== 'alta') motivos.push(`calidad de fuente ${dims.fuente}: menos del 85 % de los indicadores clave son oficiales verificados`);
+  if (dims.consistencia === 'baja') motivos.push('consistencia baja: hay relaciones contables que no cuadran');
+  if (dims.actualidad === 'baja') motivos.push('actualidad baja: los datos están desfasados');
+  if (dims.cobertura === 'baja') motivos.push('cobertura baja: faltan muchos indicadores clave');
+  if (global === 'baja') motivos.push('calidad global baja');
+  const apta = motivos.length === 0;
+  return {
+    apta, estado: apta ? 'apta' : 'no_apta', informacionContableVerificada: apta, fuenteOficial: Boolean(tieneFuenteOficial), motivos,
+    aviso: apta ? null : 'NO USAR PARA DECISIONES DE INVERSIÓN: información contable no verificada. Los datos pueden consultarse solo como referencia informativa.',
+    criterios: 'apta = fuente oficial presente + fuente alta + consistencia, actualidad y cobertura no bajas (nivel global no bajo). Cualquier otro caso es no_apta.',
+  };
 }
 
 function calidadDatos(ds, ahora, alertas) {
@@ -142,9 +214,10 @@ function calidadDatos(ds, ahora, alertas) {
   const verificables = chequeos.filter((c) => !['no_verificable', 'informativo'].includes(c.estado)).length;
   const nivelConsistencia = hayFallo ? 'baja' : hayAviso || verificables === 0 ? 'media' : 'alta';
 
-  // D. actualidad
-  const edadAnual = a0 ? diasEntre(a0.fin, hoy) : null, edadTrim = ds.trimestral[0] ? diasEntre(ds.trimestral[0].fin, hoy) : null;
-  const nivelActualidad = edadAnual == null ? 'baja' : edadAnual <= 400 ? 'alta' : edadAnual <= 550 ? 'media' : 'baja';
+  // D. actualidad (ver evaluarActualidad: mide el periodo MÁS RECIENTE disponible según la frecuencia de publicación de la empresa)
+  const act = evaluarActualidad(ds, hoy);
+  const edadAnual = act.antiguedadAnualDias, edadTrim = act.antiguedadTrimestreDias;
+  const nivelActualidad = act.nivel;
   const nivelCobertura = cobertura >= 0.85 ? 'alta' : cobertura >= 0.6 ? 'media' : 'baja';
 
   const dims = { cobertura: nivelCobertura, fuente: nivelFuente, consistencia: nivelConsistencia, actualidad: nivelActualidad };
@@ -160,14 +233,15 @@ function calidadDatos(ds, ahora, alertas) {
   if (ds.anual.length < 5) lim.push(`Solo hay ${ds.anual.length} de los 5 ejercicios anuales buscados.`);
   if (ds.trimestral.length < 8) lim.push(`Solo hay ${ds.trimestral.length} de los 8 trimestres buscados.`);
   for (const a of ds.avisos ?? []) lim.push(a.charAt(0).toUpperCase() + a.slice(1) + '.');
+  const aptitud = evaluarAptitud({ tieneFuenteOficial: Boolean(ds.fuentes.sec), dims, global });
   return {
-    nivel: NIVEL_GLOBAL[global], motivoNivel,
+    nivel: NIVEL_GLOBAL[global], motivoNivel, aptitudDecisionesInversion: aptitud,
     nota: 'El nivel global es el peor de las cuatro dimensiones: tener muchos datos (cobertura) no equivale a tener datos fiables (fuente) ni coherentes (consistencia).',
     dimensiones: {
       cobertura: { nivel: nivelCobertura, valor: Number(cobertura.toFixed(3)), ausentes },
       fuente: { nivel: nivelFuente, porcentajeOficial: Number(shareOficial.toFixed(3)), clases, principal: ds.fuentes.sec ? 'oficial (SEC) con huecos de proveedor' : 'proveedor no oficial (Yahoo), sin verificar' },
       consistencia: { nivel: nivelConsistencia, chequeos },
-      actualidad: { nivel: nivelActualidad, ultimoAnual: a0?.fin ?? null, ultimoTrimestre: ds.trimestral[0]?.fin ?? null, antiguedadAnualDias: edadAnual, antiguedadTrimestreDias: edadTrim },
+      actualidad: act,
     },
     cobertura: Number(cobertura.toFixed(3)), clave: claves, ausentes, estadosUltimoEjercicio: estados,
     antiguedadDias: { ultimoAnual: edadAnual, ultimoTrimestre: edadTrim },
@@ -232,7 +306,7 @@ export function validarInforme(inf) {
     if ('estado' in nodo && 'v' in nodo) {
       datos++;
       if (!ESTADOS_VALIDOS.has(nodo.estado)) e.push(`${ruta}: estado «${nodo.estado}» no válido`);
-      if (nodo.fuente === 'yahoo' && nodo.estado === ESTADOS.VERIFICADO) e.push(`${ruta}: un dato de Yahoo nunca puede ser «verificado» (no es fuente oficial)`);
+      if (nodo.estado === ESTADOS.VERIFICADO && nodo.fuente !== 'sec') e.push(`${ruta}: solo un dato de una fuente oficial (SEC) puede ser «verificado»; fuente «${nodo.fuente}» no lo es`);
       const conValor = [ESTADOS.VERIFICADO, ESTADOS.PROVEEDOR, ESTADOS.CALCULADO, ESTADOS.ESTIMADO].includes(nodo.estado);
       if (conValor && !(typeof nodo.v === 'number' && Number.isFinite(nodo.v))) e.push(`${ruta}: valor no numérico en estado ${nodo.estado}`);
       if (!conValor && nodo.v !== null) e.push(`${ruta}: ${nodo.estado} debe tener v = null`);
@@ -250,6 +324,20 @@ export function validarInforme(inf) {
   visitar(inf.calculos.anual, 'calculos.anual', 'calculos');
   visitar(inf.calculos.trimestral, 'calculos.trimestral', 'calculos');
   visitar(inf.calculos.ttm, 'calculos.ttm', 'calculos');
+  // blindaje de la aptitud para decisiones de inversión (fail-closed): coherente con la fuente y con las dimensiones
+  const apt = inf.calidadDatos?.aptitudDecisionesInversion, dm = inf.calidadDatos?.dimensiones;
+  if (!apt || typeof apt.apta !== 'boolean') e.push('calidadDatos.aptitudDecisionesInversion ausente o sin booleano «apta»');
+  else {
+    const hayOficial = Boolean(inf.fuentes?.sec);
+    if (!hayOficial && apt.apta) e.push('aptitud: un informe sin fuente oficial nunca puede ser apto para decisiones de inversión');
+    if (apt.apta && (dm?.fuente?.nivel !== 'alta' || inf.calidadDatos.nivel === 'bajo' || ['consistencia', 'actualidad', 'cobertura'].some((k) => dm?.[k]?.nivel === 'baja'))) e.push('aptitud: «apta» incompatible con las dimensiones de calidad');
+    if (apt.informacionContableVerificada !== apt.apta) e.push('aptitud: informacionContableVerificada debe coincidir con apta');
+    if (!apt.apta && !(Array.isArray(apt.motivos) && apt.motivos.length && apt.aviso)) e.push('aptitud: un informe no apto debe exponer motivos y aviso');
+    if (dm) {
+      const re = evaluarAptitud({ tieneFuenteOficial: hayOficial, dims: Object.fromEntries(Object.entries(dm).map(([k, v]) => [k, v.nivel])), global: { alto: 'alta', medio: 'media', bajo: 'baja' }[inf.calidadDatos.nivel] });
+      if (re.apta !== apt.apta) e.push('aptitud: no coincide con la recalculada a partir de las dimensiones');
+    }
+  }
   if (JSON.stringify(inf).includes('NaN') || JSON.stringify(inf).includes('Infinity')) e.push('contiene NaN o Infinity');
   if (inf.interpretacion && inf.interpretacion.origen === 'ia' && JSON.stringify(inf.interpretacion.texto ?? {}).match(/\d/)) e.push('interpretacion de IA con dígitos sin marcador');
   return { ok: e.length === 0, errores: e.slice(0, 30), datosRevisados: datos };
@@ -258,11 +346,17 @@ export function validarInforme(inf) {
 // Vista compacta pensada para el agente bursátil (la que se usará al integrar)
 export function resumenCompacto(inf) {
   const m0 = inf.calculos.anual[0]?.metricas ?? {}, v = (k) => (tieneValor(m0[k]) ? m0[k].v : null);
+  const apt = inf.calidadDatos.aptitudDecisionesInversion ?? { apta: false, estado: 'no_apta', informacionContableVerificada: false, motivos: ['informe sin indicador de aptitud'], aviso: 'NO USAR PARA DECISIONES DE INVERSIÓN: informe sin indicador de aptitud.' };
+  const ratios = { margenOperativo: v('margenOperativo'), margenNeto: v('margenNeto'), roe: v('roe'), roic: v('roic'), ndEbitda: v('ndEbitda'), conversionFcf: v('conversionFcf'), crecimientoIngresos: v('crecimientoIngresos') };
   return {
     simbolo: inf.empresa.simbolo, ejercicio: inf.ejercicio.etiqueta, actualizadoEn: inf.actualizadoEn, vigenteHasta: inf.calidadDatos.vigenteHasta,
     nivelDatos: inf.calidadDatos.nivel, cobertura: inf.calidadDatos.cobertura,
-    dimensiones: Object.fromEntries(Object.entries(inf.calidadDatos.dimensiones ?? {}).map(([k, v]) => [k, v.nivel])),
-    ratios: { margenOperativo: v('margenOperativo'), margenNeto: v('margenNeto'), roe: v('roe'), roic: v('roic'), ndEbitda: v('ndEbitda'), conversionFcf: v('conversionFcf'), crecimientoIngresos: v('crecimientoIngresos') },
+    dimensiones: Object.fromEntries(Object.entries(inf.calidadDatos.dimensiones ?? {}).map(([k, x]) => [k, x.nivel])),
+    // Fail-closed: si no es apto, «ratios» es null. Quien solo lea «ratios» nunca recibe cifras no verificadas como si lo estuvieran;
+    // las cifras quedan aparte, con nombre explícito, solo como referencia informativa.
+    aptoDecisionesInversion: apt.apta, informacionContableVerificada: apt.informacionContableVerificada, motivosNoApto: apt.apta ? [] : apt.motivos, aviso: apt.aviso,
+    ratios: apt.apta ? ratios : null,
+    ratiosSoloReferenciaNoVerificados: apt.apta ? null : ratios,
     fortalezas: inf.evaluacion.fortalezas.map((x) => x.id), debilidades: inf.evaluacion.debilidades.map((x) => x.id),
     anomalias: inf.evaluacion.anomalias.map((a) => ({ id: a.id, severidad: a.severidad })), resumen: inf.evaluacion.resumen,
   };
