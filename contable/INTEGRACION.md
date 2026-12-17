@@ -17,3 +17,6 @@ Estado: el agente contable está desconectado. Nada de esto se ha tocado. **Cond
 4. `npm test` (40 pruebas existentes) en verde y `node --test contable/tests/*.test.mjs` en verde.
 5. Una pasada `node cycle.js datos` en una copia con `NO_SIMULATION=1`: carteras e historiales byte a byte iguales (comparar `state.json`).
 6. Si el cambio se hace antes del 31-dic-2026, recalibrar y revisar `experimento.json`/hashes; si después, queda registrado como cambio en el experimento.
+
+
+> Al integrar, usar `resumenCompacto().dimensiones` y no solo `nivelDatos`: «muchos datos» (cobertura) no es «datos fiables» (fuente/consistencia). El IBEX 35 seguirá con calidad de fuente `baja` hasta integrar fuentes oficiales.

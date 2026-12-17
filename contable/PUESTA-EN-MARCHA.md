@@ -7,7 +7,7 @@ El workflow `Agente contable` se ejecuta con el evento `pull_request` (solo si c
 | Trabajo | Permisos | Secretos | Qué hace |
 |---|---|---|---|
 | `pruebas` | solo lectura | ninguno | `node --test contable/tests/*.test.mjs` (incluye aislamiento: solo cambian `contable/` y `contable.yml`) y `npm ci && npm test` (las 40 pruebas del agente bursátil). |
-| `validacion-real` | solo lectura | opcional `SEC_USER_AGENT` | Descarga **datos reales** de 12 empresas (AAPL, MSFT, JNJ, KO, JPM, NEE, SAN.MC, ITX.MC, IBE.MC, TEF.MC, REP.MC, BBVA.MC), genera los informes en una carpeta temporal, ejecuta `validar-real` y publica el resultado en el **resumen del trabajo** y como artefacto `validacion-real`. Es informativo (`continue-on-error`): no bloquea la PR, no escribe en ninguna rama y el narrador es el de reglas. |
+| `validacion-real` | solo lectura | opcional `SEC_USER_AGENT` | Descarga **datos reales** de 12 empresas (AAPL, MSFT, JNJ, KO, JPM, NEE, SAN.MC, ITX.MC, IBE.MC, TEF.MC, REP.MC, BBVA.MC), genera los informes en una carpeta temporal, ejecuta `validar-real` y publica el resultado en el **resumen del trabajo** y como artefacto `validacion-real`. **Ya no es tolerante**: los errores de datos/cálculo (severidad *bloqueante*) hacen fallar el job; los fallos de descarga se avisan aparte como «no concluyente» (código 2) y los avisos y limitaciones conocidas se muestran sin bloquear (ver `PRUEBAS.md`). No escribe en ninguna rama y el narrador es el de reglas. |
 
 El trabajo `datos` **no** se ejecuta en pull requests.
 
@@ -55,3 +55,14 @@ Criterio sugerido para dar por buena la fase: 0 chequeos fallidos en las empresa
 - `checkout` con `persist-credentials: false`: el token no queda en el repositorio. El token solo está en el entorno del paso que clona (lectura) y del último paso, que hace push a `refs/heads/contable-datos` y a ningún otro sitio. El paso que ejecuta el código del agente y recibe `SEC_USER_AGENT` / `ANTHROPIC_API_KEY` **no** tiene el token.
 - Limitación inherente a GitHub: `contents: write` de `GITHUB_TOKEN` es a nivel de repositorio, no de rama. Por eso la garantía de que no se toca `main` es doble: el único `git push` del workflow tiene destino fijo `contable-datos`, y se recomienda activar **protección de rama en `main`** (exigir PR) para que ni este ni otro token pueda escribirla.
 - Las entradas manuales se pasan por variables de entorno, no interpoladas en el script. Ningún paso imprime variables de entorno; Actions enmascara los secretos en los logs, y una prueba automática comprueba que ningún fichero generado contiene claves, cookies, crumb ni cabeceras de autenticación.
+
+
+## 5. Cambios tras la primera validación real (diciembre 2026)
+
+- Flujo libre = flujo operativo − CAPEX material, siempre calculado; el FCF de Yahoo queda como referencia externa con la causa documentada (JNJ: 385 M$ = compras de intangibles).
+- Balance: identidad activos = pasivos + patrimonio **total** (atribuible + minoritarios), tolerancia 0,5 % solo por redondeo (NEE y IBE cuadran exacto).
+- Deuda: se concilia con sus componentes; si no concilia es `inconsistente` y no alimenta deuda neta ni ratios. Con/sin arrendamientos por separado.
+- Caja de la deuda neta: misma fuente que la deuda, con concepto, fuente, etiqueta y definición en `entradas`.
+- Banca: indicadores industriales `no_aplica`; ratios bancarios solo con fuente fiable (el resto, «no disponible»).
+- Calidad: cuatro dimensiones (cobertura, fuente, consistencia, actualidad); el nivel global es el peor. Yahoo nunca es «verificado».
+- Publicación en `contable-datos`: el job `datos` ejecuta `validar` y `validar-real` y no publica si hay bloqueantes.

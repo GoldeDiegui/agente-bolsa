@@ -57,3 +57,8 @@ Datos en `contable/datos/` (o `CONTABLE_DIR`): `crudos/`, `informes/`, `indice.j
 ## Secretos y variables (opcionales)
 
 `SEC_USER_AGENT` (recomendado: identificación con contacto, la SEC la exige), `ANTHROPIC_API_KEY` (solo si se quiere narrador Claude). Variables: `CONTABLE_MODELO`, `CONTABLE_NARRAR_MAX`. No se escribe ninguna clave en disco ni en los informes.
+
+
+## Calidad de los datos y validación (resumen)
+
+Cada informe separa cuatro dimensiones (`calidadDatos.dimensiones`): **cobertura**, **fuente** (oficial verificado / proveedor / calculado / estimado / ausente), **consistencia** (identidad del balance, conciliación de deuda, referencias externas) y **actualidad**. El nivel global es el peor de las cuatro. Ver `PRUEBAS.md` (tipos de prueba y severidades) y `FUENTES-OFICIALES-IBEX.md`.
