@@ -30,11 +30,11 @@ export function verificarInforme(inf, { refs = null } = {}) {
   const contrato = validarInforme(inf);
   out.chequeos.push(simple('contrato-informe', contrato.ok, contrato.ok ? 'coincide' : contrato.errores.slice(0, 3).join(' | '), 'el informe cumple el contrato (estados, fórmulas, trazabilidad)'));
 
-  const CLAVES = ['ingresos', 'resultadoOperativo', 'beneficioNeto', 'flujoOperativo', 'capex', 'efectivo', 'inversionesCortoPlazo', 'efectivoEInversiones', 'deudaCorriente', 'deudaLargoPlazo', 'arrendamientos', 'deudaTotal', 'activos', 'patrimonio', 'minoritarios', 'patrimonioTotal', 'activosCorrientes', 'pasivosCorrientes'];
+  const CLAVES = ['ingresos', 'resultadoOperativo', 'beneficioNeto', 'flujoOperativo', 'capex', 'efectivo', 'inversionesCortoPlazo', 'efectivoEInversiones', 'deudaCorriente', 'deudaLargoPlazo', 'arrendamientos', 'deudaTotal', 'activos', 'patrimonio', 'minoritarios', 'patrimonioTemporal', 'patrimonioTotal', 'activosCorrientes', 'pasivosCorrientes'];
   for (const k of CLAVES) {
     const d = it[k];
     if (tieneValor(d)) out.tabla.push({ concepto: k, v: d.v, estado: d.estado, fuente: d.fuente, tag: d.tag, presentado: d.presentado ?? null, obtenido: d.obtenido });
-    else if (!(financiero && ['capex', 'deudaCorriente', 'deudaLargoPlazo', 'deudaTotal', 'activosCorrientes', 'pasivosCorrientes', 'arrendamientos', 'inversionesCortoPlazo', 'efectivoEInversiones'].includes(k)) && !['minoritarios', 'patrimonioTotal', 'arrendamientos', 'inversionesCortoPlazo', 'efectivoEInversiones'].includes(k)) out.ausentes.push(k);
+    else if (!(financiero && ['capex', 'deudaCorriente', 'deudaLargoPlazo', 'deudaTotal', 'activosCorrientes', 'pasivosCorrientes', 'arrendamientos', 'inversionesCortoPlazo', 'efectivoEInversiones'].includes(k)) && !['minoritarios', 'patrimonioTemporal', 'patrimonioTotal', 'arrendamientos', 'inversionesCortoPlazo', 'efectivoEInversiones'].includes(k)) out.ausentes.push(k);
   }
   const val2 = (k) => (tieneValor(it[k]) ? it[k].v : tieneValor(der[k]) ? der[k].v : null);
   const div = (a, b) => (a != null && b != null && b !== 0 ? a / b : null);
@@ -113,7 +113,7 @@ export function verificarInforme(inf, { refs = null } = {}) {
   {
     const A = val(it, 'activos'), P = val(it, 'pasivos'), pasivoDerivado = it.pasivos?.estado === 'calculado';
     const tot = val(it, 'patrimonioTotal'), pat = val(it, 'patrimonio'), mi = val(it, 'minoritarios');
-    const E = tot ?? (pat != null && mi != null ? pat + mi : null);
+    const E0 = tot ?? (pat != null && mi != null ? pat + mi : null), E = E0 != null ? E0 + (val(it, 'patrimonioTemporal') ?? 0) : null;
     if (A == null || P == null || pasivoDerivado) out.chequeos.push(simple('balance-cuadra', false, 'no verificable', 'faltan pasivos originales: no se puede comprobar la identidad', 'limitacion'));
     else if (E == null) { const dif = Math.abs(A - P - pat) / Math.abs(A); out.chequeos.push(dif <= 0.005 ? simple('balance-cuadra', true, 'cuadra', '') : simple('balance-cuadra', false, `no concluyente (${(dif * 100).toFixed(2)} %)`, 'sin minoritarios ni patrimonio total: la diferencia puede deberse a ellos', 'aviso')); }
     else { const dif = Math.abs(A - P - E) / Math.abs(A); out.chequeos.push(simple('balance-cuadra', dif <= 0.005, dif <= 0.005 ? 'cuadra' : 'DESCUADRADO', `activos ${A} − pasivos ${P} − patrimonio total ${E} = ${(dif * 100).toFixed(3)} % de los activos (tolerancia 0,5 %)`)); }

@@ -144,3 +144,40 @@ test('el validador de datos reales incluye el chequeo de aptitud sin falsos bloq
   const m = verificarInforme(inf).chequeos.find((x) => x.id === 'aptitud-inversion');
   assert.equal(m.ok, false); assert.equal(m.severidad, 'bloqueante');
 });
+
+// ---------- hallazgos de la ampliación de la muestra (SPG, PFE) ----------
+import { verificarBalance, completar } from '../src/calculos.js';
+const inmobiliario = (items) => construirInforme(crudos('sec', items, { trimestres: FINES_Q }), { ...meta(), perfil: 'inmobiliario', sector: 'Inmobiliario' }, { ahora: AHORA });
+test('SPG: el patrimonio temporal (participaciones rescatables) cierra el balance sin ampliar la tolerancia', () => {
+  // cifras reales de SPG (miles de USD): 33.901.073 + 6.472.087 + 233.306 = 40.606.466
+  const it = { activos: sec(40606466), pasivos: sec(33901073), patrimonioTotal: sec(6472087), patrimonio: sec(5208268), minoritarios: sec(1263819) };
+  const sin = verificarBalance(completar(it, 'inmobiliario', '2025-12-31'));
+  assert.equal(sin.estado, 'no_cuadra'); assert.ok(sin.difPct > 0.005);                        // sin la partida el descuadre es real (0,57 %)
+  const con = verificarBalance(completar({ ...it, patrimonioTemporal: sec(233306) }, 'inmobiliario', '2025-12-31'));
+  assert.equal(con.estado, 'cuadra'); assert.equal(con.tolerancia, 0.005); assert.match(con.via, /patrimonio temporal/);
+});
+test('SPG: un descuadre real sigue marcándose aunque haya patrimonio temporal', () => {
+  const it = { activos: sec(40606466), pasivos: sec(33000000), patrimonioTotal: sec(6472087), patrimonioTemporal: sec(233306) };
+  assert.equal(verificarBalance(completar(it, 'inmobiliario', '2025-12-31')).estado, 'no_cuadra');
+});
+test('perfil inmobiliario: no hay ratio corriente y el validador no lo exige (y no da falso bloqueante)', () => {
+  const inf = inmobiliario({ ...completo(sec), patrimonioTemporal: sec(0.5) });
+  assert.equal(inf.calculos.anual[0].metricas.ratioCorriente?.v ?? null, null);
+  const v = verificarInforme(inf), rc = v.chequeos.find((c) => c.id === 'ratioCorriente');
+  assert.ok(rc.ok, JSON.stringify(rc));
+});
+test('PFE: caja derivada (efectivo + inversiones, SEC) con la caja de Yahoo distinta en datos: la traza se valida contra los derivados', () => {
+  const items = { ...completo(sec), efectivo: sec(1142), inversionesCortoPlazo: sec(9183), efectivoEInversiones: yh(13596), deudaCorriente: sec(3154), deudaLargoPlazo: sec(61641), activos: sec(208160), pasivos: sec(121385), patrimonio: sec(86476), patrimonioTotal: sec(86775), minoritarios: sec(299) };
+  const inf = informe('sec', items, { trimestres: FINES_Q });
+  const nd = inf.calculos.anual[0].metricas.deudaNeta;
+  assert.equal(nd.v, 64795 - 10325);
+  const c = verificarInforme(inf).chequeos.find((x) => x.id === 'deudaNeta-caja-trazable');
+  assert.ok(c.ok, JSON.stringify(c));
+});
+test('la caja derivada no trazable (componentes que no suman) SÍ da bloqueante', () => {
+  const items = { ...completo(sec), efectivo: sec(1142), inversionesCortoPlazo: sec(9183), deudaCorriente: sec(3154), deudaLargoPlazo: sec(61641) };
+  const inf = informe('sec', items, { trimestres: FINES_Q });
+  inf.datos.anual[0].items.inversionesCortoPlazo.v = 1;           // el dato mostrado ya no explica la caja usada
+  const c = verificarInforme(inf).chequeos.find((x) => x.id === 'deudaNeta-caja-trazable');
+  assert.equal(c.ok, false); assert.equal(c.severidad, 'bloqueante');
+});

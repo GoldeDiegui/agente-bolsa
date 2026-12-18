@@ -34,6 +34,8 @@ export const TAGS = Object.freeze({
   patrimonio: { tipo: 'saldo', unidad: 'USD', tags: ['StockholdersEquity', 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest'] },
   patrimonioTotal: { tipo: 'saldo', unidad: 'USD', tags: ['StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest'] },
   minoritarios: { tipo: 'saldo', unidad: 'USD', tags: ['MinorityInterest'] },
+  // «mezzanine»: participaciones rescatables que no son pasivo ni patrimonio; forman parte de la identidad activos = pasivos + patrimonio total + patrimonio temporal (SPG: 233 M$)
+  patrimonioTemporal: { tipo: 'saldo', unidad: 'USD', tags: ['TemporaryEquityCarryingAmountIncludingPortionAttributableToNoncontrollingInterests', 'TemporaryEquityCarryingAmountAttributableToParent', 'RedeemableNoncontrollingInterestEquityCarryingAmount'] },
   efectivo: { tipo: 'saldo', unidad: 'USD', tags: ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents'] },
   efectivoEInversiones: { tipo: 'saldo', unidad: 'USD', tags: ['CashCashEquivalentsAndShortTermInvestments'] },
   // DebtCurrent (us-gaap) YA incluye las deudas a corto plazo y los vencimientos corrientes de la deuda a largo plazo; por eso va primero.

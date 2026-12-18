@@ -10,7 +10,7 @@ const [, , dir, ...simbolos] = process.argv;
 const esc = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 const nota = (titulo, lineas) => console.log(`::notice title=${esc(titulo).replace(/:/g, '%3A').replace(/,/g, '%2C')}::${esc(lineas.join('\n'))}`);
 const num = (v) => (typeof v === 'number' ? Number(v.toPrecision(6)) : v);
-const ITEMS = ['ingresos', 'resultadoOperativo', 'beneficioNeto', 'flujoOperativo', 'capex', 'flujoLibre', 'efectivo', 'efectivoEInversiones', 'deudaTotal', 'deudaCorriente', 'deudaLargoPlazo', 'arrendamientos', 'inversionesCortoPlazo', 'activos', 'pasivos', 'patrimonio', 'patrimonioTotal', 'minoritarios', 'activosCorrientes', 'pasivosCorrientes', 'inventarios', 'clientes', 'accionesCirculacion', 'accionesMedias', 'bpa', 'amortizaciones', 'gastosFinancieros', 'impuestos'];
+const ITEMS = ['ingresos', 'resultadoOperativo', 'beneficioNeto', 'flujoOperativo', 'capex', 'flujoLibre', 'efectivo', 'efectivoEInversiones', 'deudaTotal', 'deudaCorriente', 'deudaLargoPlazo', 'arrendamientos', 'inversionesCortoPlazo', 'activos', 'pasivos', 'patrimonio', 'patrimonioTotal', 'minoritarios', 'patrimonioTemporal', 'activosCorrientes', 'pasivosCorrientes', 'inventarios', 'clientes', 'accionesCirculacion', 'accionesMedias', 'bpa', 'amortizaciones', 'gastosFinancieros', 'impuestos'];
 
 const ult = leerJson(path.join(dir, 'ultima-ejecucion.json'));
 nota('contable: ejecución', [JSON.stringify(ult ?? 'sin ultima-ejecucion.json'), 'informes generados: ' + (fs.existsSync(path.join(dir, 'informes')) ? fs.readdirSync(path.join(dir, 'informes')).join(' ') : 'NINGUNO')]);

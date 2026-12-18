@@ -45,6 +45,7 @@ export const CONCEPTOS = Object.freeze({
   patrimonio: { nombre: 'Patrimonio neto atribuible a la matriz', tipo: 'saldo' },
   patrimonioTotal: { nombre: 'Patrimonio neto total (incluye minoritarios)', tipo: 'saldo' },
   minoritarios: { nombre: 'Intereses minoritarios', tipo: 'saldo' },
+  patrimonioTemporal: { nombre: 'Patrimonio temporal / participaciones rescatables (entre el pasivo y el patrimonio)', tipo: 'saldo' },
   efectivo: { nombre: 'Efectivo y equivalentes', tipo: 'saldo' },
   inversionesCortoPlazo: { nombre: 'Inversiones financieras a corto plazo', tipo: 'saldo' },
   efectivoEInversiones: { nombre: 'Efectivo e inversiones a corto plazo', tipo: 'saldo' },

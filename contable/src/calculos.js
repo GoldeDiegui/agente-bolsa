@@ -185,6 +185,9 @@ export function verificarBalance(it) {
   else if (tieneValor(it.patrimonio) && tieneValor(it.minoritarios)) { E = it.patrimonio.v + it.minoritarios.v; via = 'patrimonio + minoritarios'; }
   else if (tieneValor(it.patrimonio)) { E = it.patrimonio.v; via = 'patrimonio atribuible (sin minoritarios informados)'; concluyente = false; }
   if (E == null) return { estado: 'no_verificable', motivo: 'falta el patrimonio' };
+  const T = tieneValor(it.patrimonioTemporal) ? it.patrimonioTemporal.v : 0;
+  if (T) via += ' + patrimonio temporal';
+  E += T;
   const dif = A - P - E, difPct = Math.abs(dif) / Math.abs(A);
   const base = { via, activos: A, pasivos: P, patrimonio: E, dif: redondear(dif), difPct: Number(difPct.toFixed(5)), tolerancia: TOL_BALANCE };
   if (difPct <= TOL_BALANCE) return { estado: 'cuadra', ...base };
