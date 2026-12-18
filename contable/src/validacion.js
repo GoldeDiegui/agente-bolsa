@@ -74,14 +74,23 @@ export function verificarInforme(inf, { refs = null } = {}) {
     const nd = m0.deudaNeta;
     if (tieneValor(nd)) {
       const entCaja = (nd.entradas ?? []).find((e) => e.concepto !== 'deudaFinanciera');
-      const origen = entCaja ? (tieneValor(it[entCaja.concepto]) ? it[entCaja.concepto] : der[entCaja.concepto]) : null;
+      // la caja puede ser un dato original (datos) o un derivado mostrado en «derivados»; en ambos casos debe existir con el MISMO valor
+      const cands = entCaja ? [it[entCaja.concepto], der[entCaja.concepto]].filter(tieneValor) : [];
+      let origen = cands.find((c) => c.v === entCaja.v) ?? null;
+      if (origen && origen === der[entCaja?.concepto] && entCaja.concepto === 'efectivoEInversiones') {
+        // derivado: efectivo + inversiones a corto plazo, ambos presentes en «datos» con ese total
+        const e = val(it, 'efectivo'), inv = val(it, 'inversionesCortoPlazo');
+        if (!(e != null && inv != null && Math.abs(e + inv - entCaja.v) <= 1e-6 * Math.max(1, Math.abs(entCaja.v)))) origen = null;
+      }
       out.trazas.deudaNeta = nd.entradas ?? null;
       out.chequeos.push(chequeo('deudaNeta', deudaMan != null && entCaja ? deudaMan - entCaja.v : null, nd.v, `deuda financiera ${deudaMan} − ${entCaja?.concepto} ${entCaja?.v} (${entCaja?.fuente})`));
       out.chequeos.push(simple('deudaNeta-caja-trazable', Boolean(entCaja) && origen != null && tieneValor(origen) && origen.v === entCaja.v, entCaja ? `caja = ${entCaja.concepto} (${entCaja.fuente}, ${entCaja.periodo})` : 'sin entradas', 'la caja usada coincide con un dato mostrado en el informe'));
       if (nd.mezcla) out.chequeos.push(simple('deudaNeta-fuentes', false, 'mezcla', nd.mezcla, 'aviso'));
     } else out.chequeos.push(chequeo('deudaNeta', null, null, 'sin deuda neta'));
     const ac = val(it, 'activosCorrientes'), pc = val(it, 'pasivosCorrientes');
-    out.chequeos.push(chequeo('ratioCorriente', pc > 0 && ac != null ? ac / pc : null, metrica('ratioCorriente'), 'activos corrientes / pasivos corrientes'));
+    // perfil inmobiliario: sin circulante (ratio corriente y rotaciones no aplican): el informe NO debe mostrarlo y el validador no lo exige
+    const esperaCorriente = inf.empresa.perfil !== 'inmobiliario' && pc > 0 && ac != null ? ac / pc : null;
+    out.chequeos.push(chequeo('ratioCorriente', esperaCorriente, metrica('ratioCorriente'), inf.empresa.perfil === 'inmobiliario' ? 'perfil inmobiliario: sin circulante, ratio corriente no aplica (no debe aparecer)' : 'activos corrientes / pasivos corrientes'));
     // flujo libre: operativo − |capex|, siempre calculado; el de Yahoo es solo referencia
     const ocf = val(it, 'flujoOperativo'), capex = tieneValor(der.capex) ? der.capex.v : val(it, 'capex');
     const fl = der.flujoLibre ?? (tieneValor(it.flujoLibre) && it.flujoLibre.estado === 'calculado' ? it.flujoLibre : null);
