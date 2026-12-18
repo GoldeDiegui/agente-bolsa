@@ -181,3 +181,12 @@ test('la caja derivada no trazable (componentes que no suman) SÍ da bloqueante'
   const c = verificarInforme(inf).chequeos.find((x) => x.id === 'deudaNeta-caja-trazable');
   assert.equal(c.ok, false); assert.equal(c.severidad, 'bloqueante');
 });
+test('CAT: el corriente de Yahoo ya incluye los préstamos a corto plazo de la SEC: no se suman dos veces y la deuda concilia', () => {
+  const items = { ...completo(sec), deudaCorriente: yh(12634, 'annualCurrentDebt'), deudaLargoPlazo: sec(30696, 'LongTermDebtNoncurrent'), deudaCortoPlazoOtra: sec(4500, 'ShortTermBorrowings'), deudaTotal: yh(43330, 'annualTotalDebt') };
+  const d = completar(items, 'industrial', '2025-12-31').deudaFinanciera;
+  assert.notEqual(d.estado, ESTADOS.INCONSISTENTE); assert.equal(d.v, 43330);
+});
+test('con las dos partidas de la SEC (corriente de largo plazo + préstamos a corto plazo menores) sí se suman', () => {
+  const items = { ...completo(sec), deudaCorriente: sec(1000, 'LongTermDebtCurrent'), deudaLargoPlazo: sec(30000, 'LongTermDebtNoncurrent'), deudaCortoPlazoOtra: sec(500, 'CommercialPaper') };
+  assert.equal(completar(items, 'industrial', '2025-12-31').deudaFinanciera.v, 31500);
+});

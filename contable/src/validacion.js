@@ -58,7 +58,8 @@ export function verificarInforme(inf, { refs = null } = {}) {
     const dC = val(it, 'deudaCorriente'), dL = val(it, 'deudaLargoPlazo'), dO = val(it, 'deudaCortoPlazoOtra');
     // misma regla contable, escrita aparte: DebtCurrent ya incluye préstamos y papel comercial; ShortTermBorrowings ≥ parte corriente la engloba; el papel comercial se suma
     const dOtag = it.deudaCortoPlazoOtra?.tag, dCtag = it.deudaCorriente?.tag;
-    const cur = dO == null || dCtag === 'DebtCurrent' ? dC : dOtag === 'ShortTermBorrowings' && dO >= dC ? dO : dC + dO;
+    const mismaFuente = it.deudaCortoPlazoOtra?.fuente === it.deudaCorriente?.fuente;
+    const cur = dO == null || dCtag === 'DebtCurrent' || !mismaFuente ? dC : dOtag === 'ShortTermBorrowings' && dO >= dC ? dO : dC + dO;
     const deudaMan = dC != null && dL != null ? cur + dL : null;
     const df = der.deudaFinanciera ?? it.deudaFinanciera;
     const incons = df?.estado === 'inconsistente';

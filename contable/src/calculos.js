@@ -126,7 +126,8 @@ function resolverDeuda(o, per) {
   }
   // «Préstamos a corto plazo» (ShortTermBorrowings) que igualan o superan la parte corriente de la deuda a largo plazo la ENGLOBAN (caso JNJ); el papel comercial se suma.
   let corriente = o.deudaCorriente, otra = {};
-  if (tieneValor(o.deudaCortoPlazoOtra) && corriente.tag !== 'DebtCurrent') { // DebtCurrent ya incluye préstamos y papel comercial a corto plazo
+  // Solo si ambas partidas son de la MISMA fuente: el «corriente» de otra fuente (p. ej. Yahoo) ya incluye los préstamos a corto plazo (CAT: sumarlos dos veces descuadraba el total)
+  if (tieneValor(o.deudaCortoPlazoOtra) && corriente.tag !== 'DebtCurrent' && o.deudaCortoPlazoOtra.fuente === corriente.fuente) { // DebtCurrent ya incluye préstamos y papel comercial a corto plazo
     if (o.deudaCortoPlazoOtra.tag === 'ShortTermBorrowings' && o.deudaCortoPlazoOtra.v >= corriente.v) corriente = o.deudaCortoPlazoOtra;
     else otra = { deudaCortoPlazoOtra: o.deudaCortoPlazoOtra };
   }
