@@ -1,0 +1,220 @@
+# Agente contable (aislado del gestor de cartera).
+#
+#  En pull requests  → solo pruebas (permisos de lectura, sin secretos) y una validación informativa con datos reales de unas pocas empresas.
+#  Programado/manual → (tras pasar las pruebas) descarga cuentas, calcula ratios y anomalías y guarda los resultados en la rama «contable-datos».
+#
+#  Seguridad:
+#   - Permisos por trabajo: los de pruebas/validación son SOLO LECTURA; solo el trabajo «datos» tiene contents: write.
+#   - actions/checkout no deja el token en el repositorio (persist-credentials: false).
+#   - El token solo existe en el paso que clona (lectura) y en el último paso, que hace push EXCLUSIVAMENTE a «contable-datos».
+#     El paso que ejecuta el código del agente (y recibe SEC_USER_AGENT / ANTHROPIC_API_KEY) no tiene el token en su entorno.
+#   - La rama «estado» solo se lee. Ningún paso escribe en main.
+#   - Ningún paso imprime variables de entorno; los secretos que se usen quedan enmascarados por Actions.
+#   - Las entradas manuales llegan por variables de entorno, nunca interpoladas dentro del script.
+name: Agente contable
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+    inputs:
+      forzar:
+        description: 'Ignorar la caducidad y volver a descargar todo (respeta el tiempo máximo)'
+        type: boolean
+        default: false
+      narrar:
+        description: 'Generar interpretación con IA (necesita el secreto ANTHROPIC_API_KEY; sin él se usan reglas)'
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - 'contable/**'
+      - '.github/workflows/contable.yml'
+
+permissions: {}
+
+jobs:
+  pruebas:
+    name: Pruebas (agente contable + agente bursátil)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pruebas del agente contable (incluye el aislamiento)
+        run: node --test contable/tests/*.test.mjs
+      - name: No regresión - pruebas existentes del agente bursátil
+        run: |
+          npm ci --silent
+          npm test
+
+  validacion-real:
+    name: Validación con datos reales (solo lectura; los errores de datos bloquean)
+    if: github.event_name == 'pull_request'
+    needs: pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Descargar y validar unas pocas empresas (SEC y Yahoo)
+        env:
+          CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          CONTABLE_NARRADOR: reglas
+        run: |
+          # 12 empresas de la validación inicial + 15 de la ampliación (tecnología, industria, consumo, salud, energía, utilities, bancos, seguros, inmobiliario, IBEX)
+          SIMBOLOS="AAPL MSFT JNJ KO JPM NEE SAN.MC ITX.MC IBE.MC TEF.MC REP.MC BBVA.MC NVDA CAT PG PFE XOM DUK BAC HD T WMT SPG MET CABK.MC ACS.MC IAG.MC"
+          # Los fallos de descarga son de INFRAESTRUCTURA (no de datos): se avisan, pero no se confunden con errores contables.
+          node contable/cli.js actualizar $SIMBOLOS --forzar --minutos=12 || echo "::warning title=descarga incompleta (infraestructura)::la descarga terminó con errores; los informes que falten harán la validación no concluyente"
+          node contable/cli.js cobertura || true
+          # Contrato del informe: estados, fórmulas, trazabilidad (un incumplimiento SÍ bloquea)
+          node contable/cli.js validar
+          set +e
+          node contable/cli.js validar-real $SIMBOLOS --md="$RUNNER_TEMP/validacion.md"
+          COD=$?
+          set -e
+          [ -f "$RUNNER_TEMP/validacion.md" ] && cat "$RUNNER_TEMP/validacion.md" >> "$GITHUB_STEP_SUMMARY"
+          # 1 = errores de datos/cálculo (bloquean) · 2 = faltan informes por fallo de descarga (no concluyente) · 0 = sin bloqueantes (puede haber avisos y limitaciones conocidas)
+          if [ "$COD" = "1" ]; then echo "::error title=errores de datos que bloquean la publicación::ver el informe de validación"; exit 1; fi
+          if [ "$COD" = "2" ]; then echo "::warning title=validación no concluyente::faltan informes por fallos de descarga (infraestructura)"; fi
+      - name: Resumen compacto en anotaciones (legible sin descargar el artefacto)
+        if: always()
+        env:
+          CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
+        run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" AAPL MSFT JNJ KO JPM NEE || true
+      - name: DIAGNÓSTICO TEMPORAL (se elimina tras el análisis)
+        if: always()
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: |
+          node contable/herramientas/diagnostico-sec.mjs "^Revenues$|^Assets$|^StockholdersEquity$|^NetIncomeLoss$|^Liabilities$|^StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest$" XOM || true
+          node contable/herramientas/diagnostico-sec.mjs "Revenues|Premiums|NetInvestmentIncome|NoninterestIncome|RevenueFrom" MET || true
+          node contable/herramientas/diagnostico-sec.mjs "StockholdersEquity|MinorityInterest|NoncontrollingInterest" T || true
+          node contable/herramientas/diagnostico-sec.mjs "Debt|Borrowings|LongTerm|Lease" CAT || true
+          node contable/herramientas/diagnostico-sec.mjs "Debt|Borrowings|LongTerm|Lease" WMT || true
+          node contable/herramientas/diagnostico-sec.mjs "Debt|Borrowings|LongTerm|Lease" PFE || true
+      - name: Resumen compacto en anotaciones (IBEX)
+        if: always()
+        env:
+          CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
+        run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" SAN.MC ITX.MC IBE.MC TEF.MC REP.MC BBVA.MC || true
+      - name: Resumen compacto en anotaciones (ampliación EE. UU. 1)
+        if: always()
+        env:
+          CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
+        run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" NVDA CAT PG PFE XOM DUK || true
+      - name: Resumen compacto en anotaciones (ampliación EE. UU. 2)
+        if: always()
+        env:
+          CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
+        run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" BAC HD T WMT SPG MET || true
+      - name: Resumen compacto en anotaciones (ampliación IBEX)
+        if: always()
+        env:
+          CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
+        run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" CABK.MC ACS.MC IAG.MC || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: validacion-real
+          path: |
+            ${{ runner.temp }}/validacion.md
+            ${{ runner.temp }}/contable-validacion/informes
+            ${{ runner.temp }}/contable-validacion/ultima-ejecucion.json
+          if-no-files-found: warn
+
+  datos:
+    name: Actualizar datos contables
+    if: github.event_name != 'pull_request'
+    needs: pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: contable-datos
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Recuperar datos previos y estado del gestor (solo lectura)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -e
+          AUTH="https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          PLANA="https://github.com/${REPO}.git"
+          if git ls-remote --exit-code --heads "$AUTH" contable-datos >/dev/null 2>&1; then
+            git clone --quiet --depth 1 --branch contable-datos "$AUTH" datos-contable
+          else
+            echo "Primera ejecución: se creará la rama contable-datos."
+            mkdir -p datos-contable
+            git -C datos-contable init --quiet -b contable-datos
+          fi
+          git -C datos-contable remote remove origin 2>/dev/null || true
+          git -C datos-contable remote add origin "$PLANA"
+          if git ls-remote --exit-code --heads "$AUTH" estado >/dev/null 2>&1; then
+            git clone --quiet --depth 1 --branch estado "$AUTH" estado
+            git -C estado remote set-url origin "$PLANA"
+          else
+            echo "No hay rama estado: se usará el orden por defecto y sin caché de Yahoo."
+          fi
+
+      - name: Actualizar datos, ratios y anomalías
+        env:
+          CONTABLE_DIR: ${{ github.workspace }}/datos-contable
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CONTABLE_MODELO: ${{ vars.CONTABLE_MODELO }}
+          CONTABLE_NARRAR_MAX: ${{ vars.CONTABLE_NARRAR_MAX || '10' }}
+          EVENTO: ${{ github.event_name }}
+          FORZAR: ${{ inputs.forzar }}
+          NARRAR: ${{ inputs.narrar }}
+        run: |
+          set -e
+          [ -d estado ] && export CONTABLE_ESTADO="$GITHUB_WORKSPACE/estado"
+          ARGS="--minutos=25"
+          [ "$FORZAR" = "true" ] && ARGS="$ARGS --forzar"
+          # La IA solo se usa si se pide a mano; sin clave, aunque se pida, se redacta por reglas.
+          [ "$NARRAR" = "true" ] && ARGS="$ARGS --narrar"
+          node contable/cli.js actualizar $ARGS
+          node contable/cli.js validar
+          # Los errores de datos o de cálculo (bloqueantes) impiden publicar en contable-datos; los avisos y las limitaciones conocidas no.
+          node contable/cli.js validar-real
+          node contable/cli.js cobertura
+
+      - name: Guardar datos (rama contable-datos, único destino de escritura)
+        working-directory: datos-contable
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -e
+          git config user.name "contable-bot"
+          git config user.email "contable-bot@users.noreply.github.com"
+          git add -A
+          if git rev-parse --verify HEAD >/dev/null 2>&1 && [ -z "$(git status --porcelain)" ]; then echo "Sin cambios que guardar."; exit 0; fi
+          MSG="Datos contables $(date -u +'%Y-%m-%d %H:%M') UTC"
+          if git rev-parse --verify HEAD >/dev/null 2>&1; then git commit --quiet --amend -m "$MSG"; else git commit --quiet -m "$MSG"; fi
+          git push --quiet --force "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" HEAD:refs/heads/contable-datos
