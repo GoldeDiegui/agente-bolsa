@@ -96,6 +96,14 @@ jobs:
         env:
           CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
         run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" AAPL MSFT JNJ KO JPM NEE || true
+      - name: DIAGNÓSTICO TEMPORAL (se elimina tras el análisis)
+        if: always()
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: |
+          for S in A BLK EBAY MCK OMC SBAC; do
+            node contable/herramientas/diagnostico-sec.mjs "Temporary|Redeemable|Mezzanine|^StockholdersEquity|MinorityInterest|^Liabilities$|^Assets$|LiabilitiesAndStockholdersEquity|NoncontrollingInterest$" $S || true
+          done
       - name: Resumen compacto en anotaciones (IBEX)
         if: always()
         env:
