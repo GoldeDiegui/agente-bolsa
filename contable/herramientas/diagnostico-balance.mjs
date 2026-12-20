@@ -101,10 +101,12 @@ for (const a of [accnUlt, '0001193125-26-071966']) {
     const xml = await pedir(`${dir}/${inst}`, { headers: cab, tipo: 'texto', timeout: 120000 });
     console.log(`instancia ${inst}: ${xml.length} bytes`);
     const ctx = new Map();
-    for (const m of xml.matchAll(/<xbrli:context id="([^"]+)">([\s\S]*?)<\/xbrli:context>/g)) {
-      const inst1 = /<xbrli:instant>([^<]+)</.exec(m[2])?.[1] ?? null;
-      const dims = [...m[2].matchAll(/<xbrldi:explicitMember dimension="([^"]+)">([^<]+)</g)].map((d) => `${d[1]}=${d[2]}`);
-      const tipadas = [...m[2].matchAll(/<xbrldi:typedMember dimension="([^"]+)"/g)].map((d) => d[1]);
+    const k0 = xml.search(/<(?:\w+:)?context\b/);
+    console.log(`muestra: ${xml.slice(k0, k0 + 700).replace(/\s+/g, ' ')}`);
+    for (const m of xml.matchAll(/<(?:\w+:)?context id="([^"]+)">([\s\S]*?)<\/(?:\w+:)?context>/g)) {
+      const inst1 = /<(?:\w+:)?instant>([^<]+)</.exec(m[2])?.[1] ?? null;
+      const dims = [...m[2].matchAll(/<(?:\w+:)?explicitMember dimension="([^"]+)">([^<]+)</g)].map((d) => `${d[1]}=${d[2]}`);
+      const tipadas = [...m[2].matchAll(/<(?:\w+:)?typedMember dimension="([^"]+)"/g)].map((d) => d[1]);
       ctx.set(m[1], { inst: inst1, dims: [...dims, ...tipadas.map((t) => `${t}=<typed>`)] });
     }
     console.log(`contextos: ${ctx.size}`);
