@@ -76,8 +76,8 @@ jobs:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
           CONTABLE_NARRADOR: reglas
         run: |
-          # 12 empresas de la validación inicial + 15 de la ampliación (tecnología, industria, consumo, salud, energía, utilities, bancos, seguros, inmobiliario, IBEX)
-          SIMBOLOS="AAPL MSFT JNJ KO JPM NEE SAN.MC ITX.MC IBE.MC TEF.MC REP.MC BBVA.MC NVDA CAT PG PFE XOM DUK BAC HD T WMT SPG MET CABK.MC ACS.MC IAG.MC"
+          # 12 empresas de la validación inicial + 15 de la ampliación + 6 que la simulación del universo completo señaló con el balance sin cuadrar (tecnología, industria, consumo, salud, energía, utilities, bancos, seguros, inmobiliario, IBEX)
+          SIMBOLOS="AAPL MSFT JNJ KO JPM NEE SAN.MC ITX.MC IBE.MC TEF.MC REP.MC BBVA.MC NVDA CAT PG PFE XOM DUK BAC HD T WMT SPG MET CABK.MC ACS.MC IAG.MC A BLK EBAY MCK OMC SBAC"
           # Los fallos de descarga son de INFRAESTRUCTURA (no de datos): se avisan, pero no se confunden con errores contables.
           node contable/cli.js actualizar $SIMBOLOS --forzar --minutos=12 || echo "::warning title=descarga incompleta (infraestructura)::la descarga terminó con errores; los informes que falten harán la validación no concluyente"
           node contable/cli.js cobertura || true
@@ -96,14 +96,6 @@ jobs:
         env:
           CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
         run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" AAPL MSFT JNJ KO JPM NEE || true
-      - name: DIAGNÓSTICO TEMPORAL (se elimina tras el análisis)
-        if: always()
-        env:
-          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-        run: |
-          for S in A BLK EBAY MCK OMC SBAC; do
-            node contable/herramientas/diagnostico-sec.mjs "Temporary|Redeemable|Mezzanine|^StockholdersEquity|MinorityInterest|^Liabilities$|^Assets$|LiabilitiesAndStockholdersEquity|NoncontrollingInterest$" $S || true
-          done
       - name: Resumen compacto en anotaciones (IBEX)
         if: always()
         env:
@@ -124,6 +116,11 @@ jobs:
         env:
           CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
         run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" CABK.MC ACS.MC IAG.MC || true
+      - name: Resumen compacto en anotaciones (balances señalados por la simulación)
+        if: always()
+        env:
+          CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
+        run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" A BLK EBAY MCK OMC SBAC || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
