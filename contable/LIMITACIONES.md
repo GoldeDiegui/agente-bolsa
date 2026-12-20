@@ -1,6 +1,6 @@
-# Limitaciones de cobertura (versión 1)
+# Limitaciones del agente contable (actualizado el 18-dic-2026)
 
-1. **Sin validación con datos reales todavía.** Los analizadores de SEC y Yahoo se han escrito y probado con ejemplos sintéticos que imitan la forma de las APIs. La primera ejecución en GitHub Actions es la primera prueba real; hasta entonces, los nombres de concepto de Yahoo que el repositorio no usaba ya (capex, activos/pasivos corrientes, inventarios, clientes, acciones…) están **sin confirmar**.
+1. **Validación con datos reales acotada.** Se ha validado con 27 empresas (12 iniciales + 15 añadidas el 18-dic-2026; ver `PRUEBAS.md`) y se simula el trabajo diario con todo el universo en la PR. Pasar esa validación demuestra coherencia interna y contraste SEC/Yahoo, no que las cifras coincidan con la memoria anual: solo se han contrastado a mano unas pocas (Santander, BBVA, Microsoft, Apple y las cifras recalculadas de la lista de `PRUEBAS.md`).
 2. **IBEX 35 solo con Yahoo** (proveedor, sin contrastar). Los informes llevan nivel de datos «bajo» salvo cobertura alta y se indica «sin fuente oficial». Yahoo suele dar 4-5 ejercicios y pocos trimestres; muchas empresas españolas publican semestralmente, por lo que el TTM de cuatro trimestres a menudo no estará disponible. Fuentes oficiales (ESEF/CNMV, filings.xbrl.org) quedan para una fase posterior; el contrato de datos ya admite una fuente nueva en `fuentes/` y `fusion.js`.
 3. **S&P 500**: la SEC cubre empresas con formularios 10-K/10-Q/20-F/40-F y etiquetas `us-gaap`. Empresas con `ifrs-full` o etiquetas a medida tendrán datos parciales y se completarán con Yahoo.
 4. **Deuda**: Yahoo incluye arrendamientos; la suma de etiquetas de la SEC, no. No se mezclan en un mismo periodo.
@@ -22,3 +22,28 @@
 - **FCF con fuentes mezcladas**: NEE (flujo operativo SEC, CAPEX Yahoo porque la SEC no tiene la etiqueta estándar); queda marcado como mezcla.
 - **TEF**: Yahoo no devuelve flujo operativo ni CAPEX en la serie usada; FCF y conversión de caja ausentes. TTM de TEF/ITX no disponible (trimestres irregulares).
 - Un dato «verificado» solo prueba que viene de la SEC tal como se presentó; no sustituye la lectura del informe anual.
+
+
+## Estado tras la ampliación de la muestra (27 empresas, diciembre 2026)
+
+**Protección técnica del IBEX 35 (y de cualquier empresa sin fuente oficial).** Cada informe lleva `calidadDatos.aptitudDecisionesInversion` (`apta` / `no_apta`, con motivos y aviso). Solo es `apta` con fuente oficial (SEC) presente, fuente de calidad `alta` y consistencia, actualidad y cobertura no bajas. El contrato (`validarInforme`) rechaza un informe sin fuente oficial marcado como apto, un dato que no sea de la SEC marcado como «verificado» y una aptitud que no coincida con la recalculada desde las dimensiones. `resumenCompacto` devuelve `ratios: null` si no es apto (las cifras van aparte en `ratiosSoloReferenciaNoVerificados`) y `getContableParaDecision` no devuelve ninguna cifra si el informe no es apto o está caducado. Los 9 valores del IBEX analizados salen `no_apta`.
+
+**Actualidad.** Antes se medía solo el último ejercicio anual (≤400 días = «alta»), de modo que 351-353 días salían «alta» sin mirar los trimestres ni la frecuencia de la empresa. Ahora se toma el periodo más reciente (anual o trimestral), se detecta la frecuencia (trimestral/semestral/anual) por la separación entre periodos y se compara con ciclo + retraso de publicación (151 / 272 / 485 días). Un dato de más de 300 días nunca es «alta» y un último anual de más de 485 días rebaja el nivel. Las 27 empresas salen «alta» porque todas tienen un trimestre de 47-82 días, no por el anual de 320-354 días. Una empresa con solo datos anuales de ~350 días saldría «media». Frecuencia semestral: no hay en la muestra empresas del IBEX con datos semestrales de Yahoo; está cubierta solo por pruebas sintéticas.
+
+**Errores hallados con la muestra ampliada y corregidos** (ninguno lo detectaban las pruebas sintéticas):
+- MET: la SEC devuelve a la vez «ingresos de contratos con clientes» (2.436 M$, una parte) y `Revenues` (77.084 M$). Se tomaba la primera y salían márgenes del 252 %. Ahora, entre esas dos etiquetas, gana la mayor, y un margen operativo >100 % hunde la consistencia (informe no apto). Efecto colateral: en WMT los ingresos pasan de 706.413 (ventas netas) a 713.163 M$ (ingresos totales con cuotas de socios).
+- SPG: balance descuadrado 233 M$ = patrimonio temporal (participaciones rescatables); ahora forma parte de la identidad (tolerancia sin cambios, 0,5 %).
+- T (AT&T): la SEC solo da el patrimonio total; el atribuible se deriva (total − minoritarios, 110.533 M$) y el ROE pasa de 17,9 % a 20,4 %.
+- CAT: se sumaban dos veces los préstamos a corto plazo cuando el corriente venía de Yahoo (la conciliación lo detectó y dejó la deuda `inconsistente`; no llegó a falsear ratios).
+- Dos falsos bloqueantes del validador (perfil inmobiliario sin ratio corriente; caja derivada de PFE no trazada contra los derivados): corregidos sin relajar ninguna tolerancia.
+
+**Limitaciones nuevas, no resueltas:**
+- **XOM** cambió de registrante: el ticker apunta a un CIK nuevo sin ejercicios anuales en la SEC (`ultimo10K` vacío); los anuales proceden de Yahoo y el informe es `no_apta`. Habría que enlazar el CIK anterior.
+- **CAT**: el FCF SEC (8.918 M$) supera en 1.465 M$ (16 %) al de Yahoo (7.453). Causa probable, no confirmada: el CAPEX de la SEC excluye los equipos cedidos en arrendamiento a terceros. Queda como aviso.
+- **WMT**: la deuda financiera SEC (41.220 M$) es un 63 % inferior al total de Yahoo (67.095 M$). Yahoo incluye arrendamientos; la SEC informa 6.761 M$ de arrendamientos financieros y el resto no está conciliado. Aviso. WMT no tiene etiqueta de arrendamientos en el modelo.
+- **PFE**: deuda SEC 1,29 % superior a Yahoo (causa no identificada) y caja SEC 10.325 frente a 13.596 M$ de Yahoo (definición de inversiones). Avisos.
+- **SPG**: el ROE (132 %) y el margen neto (84 %) reflejan un beneficio con ganancias no recurrentes sobre un patrimonio pequeño; no son representativos y el agente no los marca todavía.
+- **BAC / bancos**: los ingresos de la SEC y los de Yahoo difieren hasta un 9 % por la definición (ingresos netos de intereses o no).
+- **Seguros** (MET): el cost/income no se calcula (sin etiqueta equivalente) y los ratios de solvencia no existen en la fuente.
+- **Ratios bancarios** (CET1, ROTE, morosidad, cobertura de dudosos, coste del riesgo, margen de intereses, loan-to-deposit): siguen sin disponer de fuente automática.
+- **TTM y FCF**: TEF no tiene flujo operativo ni CAPEX en Yahoo (FCF ausente); NEE mezcla fuentes en el FCF; el TTM del IBEX puede faltar si los trimestres no son contiguos.

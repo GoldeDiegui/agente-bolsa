@@ -66,3 +66,25 @@ Criterio sugerido para dar por buena la fase: 0 chequeos fallidos en las empresa
 - Banca: indicadores industriales `no_aplica`; ratios bancarios solo con fuente fiable (el resto, «no disponible»).
 - Calidad: cuatro dimensiones (cobertura, fuente, consistencia, actualidad); el nivel global es el peor. Yahoo nunca es «verificado».
 - Publicación en `contable-datos`: el job `datos` ejecuta `validar` y `validar-real` y no publica si hay bloqueantes.
+
+
+## 6. Después de fusionar: qué revisar en la primera ejecución diaria y cómo revertir
+
+**Qué ocurre exactamente al fusionar** (comprobado sobre `.github/workflows/contable.yml`):
+- Se activa el disparador `schedule` (04:17 UTC) y `workflow_dispatch` en `main`. Las PR que toquen `contable/**` o el workflow siguen ejecutando solo pruebas, validación real y simulación (solo lectura, no publican).
+- El único trabajo con escritura es `datos` (`contents: write`; `permissions: {}` global y `contents: read` en los demás). Hace `git clone` con token en un paso de solo lectura y un único `git push --force` con destino fijo `refs/heads/contable-datos`. El paso que ejecuta el código del agente no tiene el token. La rama `estado` solo se lee. Ningún paso escribe en `main` (activar protección de rama en `main` lo hace imposible también para otros tokens).
+- Un error **bloqueante** hace fallar `validar` o `validar-real` (código ≠ 0) antes del paso de guardado (`set -e`): no se publica nada y `contable-datos` conserva la publicación anterior. Un error de descarga de alguna empresa no bloquea (se registra en `ultima-ejecucion.json`).
+- Efecto sobre el agente bursátil: ninguno. Nada lee `contable-datos`, ni importa `contable/`.
+
+**Lista de comprobación de la primera ejecución** (Actions → «Agente contable» → ejecución programada o lanzada a mano):
+1. Los trabajos `Pruebas` y `Actualizar datos contables` en verde.
+2. En el paso «Actualizar datos, ratios y anomalías»: la línea JSON de `actualizar` (`procesadas`, `errores`, `sinTiempo`); `todos los informes son válidos`; el `Resumen` de `validar-real` con **0 BLOQUEANTE(S)**. Con ~540 valores y 25 minutos la cobertura puede necesitar varios días: `sinTiempo > 0` es normal al principio.
+3. La rama `contable-datos` existe, con un único commit «Datos contables <fecha> UTC», y contiene `informes/`, `indice.json` y `ultima-ejecucion.json`. El conteo de `cobertura` (log) debe mostrar S&P 500 con SEC y el IBEX en `bajo`.
+4. `main` y `estado` sin commits nuevos de `contable-bot` (comprobar `git log origin/main` y `origin/estado`).
+5. Abrir 3-4 informes (uno SEC, uno IBEX, un banco) y comprobar: IBEX con `aptitudDecisionesInversion.apta = false`; ningún dato de Yahoo «verificado».
+6. Si falla por bloqueantes: leer las líneas `✗ BLOQUEANTE` del log (símbolo y chequeo). No se ha publicado nada. Corregir en una PR nueva (no ampliar tolerancias) o, si urge, excluir temporalmente la empresa.
+
+**Cómo revertir la activación** (de menos a más drástico; ninguna deja efectos en el resto del sistema):
+1. Actions → «Agente contable» → «Disable workflow» (detiene el disparador programado sin tocar código).
+2. Borrar la rama `contable-datos` (solo contiene datos generados).
+3. Revertir la fusión con una PR de revert (`git revert -m 1 <commit de fusión>`), que elimina `contable/` y el workflow.

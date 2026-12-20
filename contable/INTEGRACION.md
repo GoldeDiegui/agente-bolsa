@@ -20,3 +20,12 @@ Estado: el agente contable está desconectado. Nada de esto se ha tocado. **Cond
 
 
 > Al integrar, usar `resumenCompacto().dimensiones` y no solo `nivelDatos`: «muchos datos» (cobertura) no es «datos fiables» (fuente/consistencia). El IBEX 35 seguirá con calidad de fuente `baja` hasta integrar fuentes oficiales.
+
+
+## Contrato de consumo (aptitud para decisiones de inversión)
+
+Ningún consumidor debe usar cifras de un informe sin comprobar su aptitud. El camino seguro es `getContableParaDecision(simbolo)` (`src/consulta.js`): devuelve `{ apto: true, resumen }` solo si el informe es `apta` **y** vigente; en cualquier otro caso `{ apto: false, motivos }` sin cifras. Con `getResumenContable` / `resumenCompacto`, un informe no apto devuelve `ratios: null` (las cifras quedan en `ratiosSoloReferenciaNoVerificados`, solo informativas) y `aptoDecisionesInversion: false`, `informacionContableVerificada: false`, `motivosNoApto` y `aviso`. Los informes sin ese indicador (antiguos o manipulados) se tratan como no aptos.
+
+Hoy son aptas las empresas con fuente SEC y calidad suficiente; **ninguna empresa del IBEX 35 lo es** (solo Yahoo). Una integración futura debe tratar `no_apta` como «sin información contable verificada», no como «sin problemas».
+
+Estado: NO conectado. Esta PR no modifica el agente bursátil, `mandato.json`, `analysis.js`, `agent.js`, `rules.js`, pesos, carteras ni historiales.

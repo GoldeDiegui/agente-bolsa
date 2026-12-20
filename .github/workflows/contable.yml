@@ -147,7 +147,7 @@ jobs:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
           CONTABLE_NARRADOR: reglas
         run: |
-          # Reproduce lo que hará el primer trabajo programado tras la fusión (misma secuencia y mismo presupuesto), pero SIN token de escritura y sin publicar.
+          # Reproduce la secuencia del primer trabajo programado tras la fusión (con presupuesto ampliado: 35 min en vez de 25, para ver más empresas), pero SIN token de escritura y sin publicar.
           set +e
           node contable/cli.js actualizar --minutos=35
           node contable/cli.js validar; V=$?
