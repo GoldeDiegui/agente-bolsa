@@ -47,3 +47,20 @@
 - **Seguros** (MET): el cost/income no se calcula (sin etiqueta equivalente) y los ratios de solvencia no existen en la fuente.
 - **Ratios bancarios** (CET1, ROTE, morosidad, cobertura de dudosos, coste del riesgo, margen de intereses, loan-to-deposit): siguen sin disponer de fuente automática.
 - **TTM y FCF**: TEF no tiene flujo operativo ni CAPEX en Yahoo (FCF ausente); NEE mezcla fuentes en el FCF; el TTM del IBEX puede faltar si los trimestres no son contiguos.
+
+
+## Simulación del trabajo diario con el universo completo (20-dic-2026)
+
+La PR ejecuta, solo con permisos de lectura, la secuencia del primer trabajo programado con las **540 empresas** (primera ejecución, sin datos previos): se descargan y procesan las 540 en unos 14 minutos (1 error de descarga) y `validar` da «todos los informes son válidos». La primera simulación encontró **6 bloqueantes en 540 empresas (1,1 %)**, todos en la identidad del balance, que con el criterio de «un bloqueante impide publicar» habrían detenido la publicación diaria completa:
+
+| Empresa | Causa confirmada | Corrección |
+|---|---|---|
+| A (Agilent) | la SEC da un patrimonio total de −226 M$ frente a un atribuible de 6.741 M$ (implicaría minoritarios negativos) | un total inferior al atribuible se descarta y se declara (`nota` en el balance) |
+| EBAY | activos y pasivos SEC (balance reexpresado) con el patrimonio total de Yahoo (original) | la identidad solo es definitiva con todos los términos de la misma fuente; con fuentes mezcladas es «no concluyente» (aviso) |
+| MCK, OMC | participaciones rescatables (943 y 363 M$) en etiquetas `RedeemableNoncontrollingInterestEquity…` no recogidas | etiquetas añadidas al patrimonio temporal |
+| SBAC | el patrimonio total de Yahoo ya incluye lo rescatable; se sumaba otra vez el de la SEC | misma norma de una sola fuente |
+| **BLK** | **sin resolver**: activos − pasivos − patrimonio total = 5.427 M$ (3,19 %). La SEC no expone en `us-gaap` ninguna etiqueta que explique la diferencia (probable patrimonio temporal con etiqueta propia de la empresa; BlackRock cambió de CIK en 2024) | **pendiente de decisión** (ver abajo) |
+
+Tras las correcciones queda **1 bloqueante en 540** (BLK). Es un hallazgo de diseño, no solo de datos: con la regla actual, una sola empresa con un balance no explicable detiene la publicación de las otras 539. Opciones: (a) mantener el comportamiento estricto y corregir BLK con un mapeo específico; (b) cuarentena por empresa: el informe con bloqueante no se publica (queda listado) y el resto sí; (c) lista de excepciones documentada con motivo y fecha de revisión. Ninguna está implementada: la decisión es del usuario.
+
+Otras limitaciones vistas en la simulación: 1 error de descarga (infraestructura, no de datos), 158 avisos (diferencias de deuda y FCF frente a Yahoo con causa no identificada, mezclas de fuentes declaradas) y 180 limitaciones conocidas. 72 empresas del S&P 500 con SEC salen de calidad «baja» y 4 solo con Yahoo; ver el detalle en el informe de la simulación.

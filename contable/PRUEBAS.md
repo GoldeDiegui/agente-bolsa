@@ -30,10 +30,10 @@
 
 | Conjunto | Resultado |
 |---|---|
-| Pruebas del módulo contable (`node --test contable/tests/*.test.mjs`) | **118 / 118** (87 de la fase anterior + 31 nuevas de preintegración) |
+| Pruebas del módulo contable (`node --test contable/tests/*.test.mjs`) | **124 / 124** (87 de la fase anterior + 37 nuevas de preintegración) |
 | Pruebas del agente bursátil (`npm test`, copia limpia de la rama) | **40 / 40** |
 | Ficheros modificados respecto a `main` fuera de `contable/**` | solo `.github/workflows/contable.yml` |
-| Validación con datos reales | **27 empresas, 27 informes válidos, 0 bloqueantes** (última ejecución) |
+| Validación con datos reales | **33 empresas (las 27 anteriores + 6 señaladas por la simulación), 1 bloqueante abierto: BLK** (balance de BlackRock sin explicar; ver `LIMITACIONES.md`) |
 
 **Muestra de validación real** (SEC + Yahoo para EE. UU.; Yahoo para España): inicial AAPL MSFT JNJ KO JPM NEE SAN.MC BBVA.MC ITX.MC IBE.MC TEF.MC REP.MC; ampliación NVDA (tecnología), CAT (industria, arrendamiento a terceros), PG y HD y WMT (consumo, arrendamientos, patrimonio negativo/minoritarios), PFE (salud, intangibles y deuda), XOM (energía, cambio de CIK), DUK (utilities), T (arrendamientos, minoritarios, deuda), BAC (banco), MET (seguros), SPG (inmobiliario, participaciones rescatables), CABK.MC, ACS.MC, IAG.MC (IBEX con Yahoo).
 
@@ -41,7 +41,7 @@
 
 ## Job `simulacion-diaria` (solo en pull requests)
 
-Reproduce, sin token de escritura y sin publicar, la secuencia del primer trabajo programado: descarga del universo completo sin datos previos, `validar`, `validar-real` y `cobertura`. Falla si `validar` o `validar-real` devolverían un código distinto de 0, que es exactamente lo que impediría publicar tras la fusión.
+Reproduce, sin token de escritura y sin publicar, la secuencia del primer trabajo programado: descarga del universo completo sin datos previos, `validar`, `validar-real` y `cobertura`. Falla si `validar` o `validar-real` devolverían un código distinto de 0, que es exactamente lo que impediría publicar tras la fusión. Resultado actual: 540 empresas procesadas en ~14 min, `validar` correcto, **1 bloqueante (BLK)**; la primera simulación tenía 6, cinco de ellos corregidos (ver `LIMITACIONES.md`).
 
 ## Pruebas de preintegración (`preintegracion.test.mjs`)
 

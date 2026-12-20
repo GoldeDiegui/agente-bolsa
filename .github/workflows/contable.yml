@@ -96,11 +96,6 @@ jobs:
         env:
           CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
         run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" AAPL MSFT JNJ KO JPM NEE || true
-      - name: DIAGNÓSTICO TEMPORAL BLK (etiquetas cuyo valor ronda la diferencia del balance)
-        if: always()
-        env:
-          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-        run: node contable/herramientas/diagnostico-sec.mjs "Temporary|Redeemable|Mezzanine|Separate|Consolidated|Investor|Fund|Noncontrolling|Preferred" BLK || true
       - name: Resumen compacto en anotaciones (IBEX)
         if: always()
         env:
