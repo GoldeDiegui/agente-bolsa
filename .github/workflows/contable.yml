@@ -126,6 +126,37 @@ jobs:
             ${{ runner.temp }}/contable-validacion/ultima-ejecucion.json
           if-no-files-found: warn
 
+  simulacion-diaria:
+    name: Simulación del trabajo diario con todo el universo (solo lectura; no publica nada)
+    if: github.event_name == 'pull_request'
+    needs: pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: "Descargar el universo completo (primera ejecución, sin datos previos) y validar como el trabajo datos"
+        env:
+          CONTABLE_DIR: ${{ runner.temp }}/contable-simulacion
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          CONTABLE_NARRADOR: reglas
+        run: |
+          # Reproduce lo que hará el primer trabajo programado tras la fusión (misma secuencia y mismo presupuesto), pero SIN token de escritura y sin publicar.
+          set +e
+          node contable/cli.js actualizar --minutos=35
+          node contable/cli.js validar; V=$?
+          node contable/cli.js validar-real > "$RUNNER_TEMP/validar-real.txt" 2>&1; R=$?
+          node contable/cli.js cobertura
+          grep -E "^Resumen|BLOQUEANTE|limitación|aviso" "$RUNNER_TEMP/validar-real.txt" | head -150
+          echo "codigos: validar=$V validar-real=$R"
+          if [ "$V" != "0" ] || [ "$R" != "0" ]; then echo "::error title=la simulación del trabajo diario habría IMPEDIDO publicar::validar=$V validar-real=$R"; exit 1; fi
+
   datos:
     name: Actualizar datos contables
     if: github.event_name != 'pull_request'
