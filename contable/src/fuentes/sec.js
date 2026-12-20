@@ -12,7 +12,7 @@ const FORMULARIOS = /^(10-[KQ]|20-F|40-F)(\/A)?$/;
 
 // tipo: flujo (con periodo inicio-fin) o saldo (a fecha). derivable: si el trimestre puede obtenerse por diferencia de acumulados (no vale para cifras por acción).
 export const TAGS = Object.freeze({
-  ingresos: { tipo: 'flujo', unidad: 'USD', derivable: true, tags: ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'SalesRevenueNet', 'RevenueFromContractWithCustomerIncludingAssessedTax'] },
+  ingresos: { tipo: 'flujo', unidad: 'USD', derivable: true, tags: ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'SalesRevenueNet', 'RevenueFromContractWithCustomerIncludingAssessedTax'], mayorEntre: ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues'] },
   costeVentas: { tipo: 'flujo', unidad: 'USD', derivable: true, tags: ['CostOfRevenue', 'CostOfGoodsAndServicesSold', 'CostOfGoodsSold'] },
   beneficioBruto: { tipo: 'flujo', unidad: 'USD', derivable: true, tags: ['GrossProfit'] },
   resultadoOperativo: { tipo: 'flujo', unidad: 'USD', derivable: true, tags: ['OperatingIncomeLoss'] },
@@ -74,6 +74,12 @@ function recopilar(json) {
         let e = mapa.get(clave);
         if (!e || p < e.p) { e = { p, tag, versiones: [] }; mapa.set(clave, e); }
         if (p === e.p) e.versiones.push({ val: x.val, filed: x.filed, form: x.form });
+        // Etiquetas de ingresos que pueden ser una PARTE del total (MET: «ingresos de contratos con clientes» 2.436 M$ frente a «Revenues» 77.084 M$): gana la mayor
+        else if (def.mayorEntre?.includes(tag) && def.mayorEntre.includes(e.tag)) {
+          const nuevo = x.val;
+          const actual = e.versiones.length ? vigente(e.versiones).val : -Infinity;
+          if (nuevo > actual) { e = { p, tag, versiones: [{ val: x.val, filed: x.filed, form: x.form }] }; mapa.set(clave, e); }
+        }
       }
     });
     if (mapa.size) out[concepto] = { def, mapa };

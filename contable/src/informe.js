@@ -209,6 +209,12 @@ function calidadDatos(ds, ahora, alertas) {
     const refs = compararReferencias(a0, ds.perfil).filter((r) => !r.coincide);
     for (const r of refs) chequeos.push({ id: `referencia-${r.concepto}`, estado: r.explicacion?.startsWith('causa no identificada') ? 'aviso' : 'informativo', detalle: `${r.concepto}: calculado ${r.calculado} frente a ${r.fuenteReferencia} ${r.referencia} (${r.difPct} %): ${r.explicacion}` });
   }
+  if (a0) {
+    // plausibilidad: un margen operativo superior al 100 % de los ingresos es imposible si los ingresos son el total de la actividad: delata una etiqueta de ingresos parcial
+    const mp = calcularEmpresa(ds).anual[0]?.metricas ?? {};
+    if (tieneValor(mp.margenOperativo) && mp.margenOperativo.v > 1) chequeos.push({ id: 'plausibilidad-margen-operativo', estado: 'fallo', detalle: `margen operativo de ${(mp.margenOperativo.v * 100).toFixed(0)} % de los ingresos: los ingresos informados no pueden ser el total de la actividad` });
+    else if (tieneValor(mp.margenNeto) && mp.margenNeto.v > 1) chequeos.push({ id: 'plausibilidad-margen-neto', estado: 'aviso', detalle: `beneficio neto superior a los ingresos (${(mp.margenNeto.v * 100).toFixed(0)} %): revisar la definición de ingresos o partidas extraordinarias` });
+  }
   if (ds.discrepancias?.length) chequeos.push({ id: 'fuentes', estado: 'aviso', detalle: `${ds.discrepancias.length} cifra(s) difieren más de un 2 % entre SEC y Yahoo` });
   const hayFallo = chequeos.some((c) => c.estado === 'fallo'), hayAviso = chequeos.some((c) => c.estado === 'aviso');
   const verificables = chequeos.filter((c) => !['no_verificable', 'informativo'].includes(c.estado)).length;

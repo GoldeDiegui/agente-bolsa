@@ -96,17 +96,6 @@ jobs:
         env:
           CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
         run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" AAPL MSFT JNJ KO JPM NEE || true
-      - name: DIAGNÓSTICO TEMPORAL (se elimina tras el análisis)
-        if: always()
-        env:
-          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-        run: |
-          node contable/herramientas/diagnostico-sec.mjs "^Revenues$|^Assets$|^StockholdersEquity$|^NetIncomeLoss$|^Liabilities$|^StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest$" XOM || true
-          node contable/herramientas/diagnostico-sec.mjs "Revenues|Premiums|NetInvestmentIncome|NoninterestIncome|RevenueFrom" MET || true
-          node contable/herramientas/diagnostico-sec.mjs "StockholdersEquity|MinorityInterest|NoncontrollingInterest" T || true
-          node contable/herramientas/diagnostico-sec.mjs "Debt|Borrowings|LongTerm|Lease" CAT || true
-          node contable/herramientas/diagnostico-sec.mjs "Debt|Borrowings|LongTerm|Lease" WMT || true
-          node contable/herramientas/diagnostico-sec.mjs "Debt|Borrowings|LongTerm|Lease" PFE || true
       - name: Resumen compacto en anotaciones (IBEX)
         if: always()
         env:

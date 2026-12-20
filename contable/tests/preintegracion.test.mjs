@@ -190,3 +190,34 @@ test('con las dos partidas de la SEC (corriente de largo plazo + préstamos a co
   const items = { ...completo(sec), deudaCorriente: sec(1000, 'LongTermDebtCurrent'), deudaLargoPlazo: sec(30000, 'LongTermDebtNoncurrent'), deudaCortoPlazoOtra: sec(500, 'CommercialPaper') };
   assert.equal(completar(items, 'industrial', '2025-12-31').deudaFinanciera.v, 31500);
 });
+
+// ---------- MET / AT&T / plausibilidad ----------
+import { normalizarCompanyFacts } from '../src/fuentes/sec.js';
+const cf = (tags) => ({ cik: 1, entityName: 'X', facts: { 'us-gaap': Object.fromEntries(Object.entries(tags).map(([t, [unit, rows]]) => [t, { units: { [unit]: rows } }])) } });
+const fila = (val, extra = {}) => ({ start: '2025-01-01', end: '2025-12-31', val, form: '10-K', filed: '2026-02-20', fp: 'FY', fy: 2025, ...extra });
+test('MET: si «ingresos de contratos con clientes» es solo una parte, gana la etiqueta Revenues (el total)', () => {
+  const r = normalizarCompanyFacts(cf({ RevenueFromContractWithCustomerExcludingAssessedTax: ['USD', [fila(2436e6)]], Revenues: ['USD', [fila(77084e6)]] }), { obtenido: '2026-12-15' });
+  const d = r.anual['2025-12-31'].ingresos;
+  assert.equal(d.v, 77084e6); assert.equal(d.tag, 'Revenues'); assert.equal(d.estado, ESTADOS.VERIFICADO);
+});
+test('ingresos: si ambas etiquetas coinciden (caso habitual) se mantiene la prioritaria; y sin Revenues no cambia nada', () => {
+  const a = normalizarCompanyFacts(cf({ RevenueFromContractWithCustomerExcludingAssessedTax: ['USD', [fila(100)]], Revenues: ['USD', [fila(100)]] }), { obtenido: '2026-12-15' });
+  assert.equal(a.anual['2025-12-31'].ingresos.tag, 'RevenueFromContractWithCustomerExcludingAssessedTax');
+  const b = normalizarCompanyFacts(cf({ RevenueFromContractWithCustomerExcludingAssessedTax: ['USD', [fila(100)]] }), { obtenido: '2026-12-15' });
+  assert.equal(b.anual['2025-12-31'].ingresos.v, 100);
+});
+test('plausibilidad: margen operativo > 100 % hunde la consistencia y deja el informe NO apto aunque haya fuente oficial', () => {
+  const items = { ...completo(sec), ingresos: sec(2.4), resultadoOperativo: sec(6.1), beneficioNeto: sec(3.4) };
+  const inf = informe('sec', items, { trimestres: FINES_Q });
+  const ch = inf.calidadDatos.dimensiones.consistencia.chequeos.find((c) => c.id === 'plausibilidad-margen-operativo');
+  assert.ok(ch && ch.estado === 'fallo');
+  assert.equal(inf.calidadDatos.dimensiones.consistencia.nivel, 'baja'); assert.equal(inf.calidadDatos.aptitudDecisionesInversion.apta, false);
+});
+test('AT&T: si el «patrimonio» de la SEC es el total con minoritarios, el atribuible se deriva (total − minoritarios) y el ROE lo usa', () => {
+  const tot = sec(126491, 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest');
+  const items = { ...completo(sec), patrimonio: tot, patrimonioTotal: tot, minoritarios: sec(15958, 'MinorityInterest'), pasivos: sec(293707), activos: sec(420198), beneficioNeto: sec(21953), ingresos: sec(125648) };
+  const inf = informe('sec', items, { trimestres: FINES_Q });
+  const der = inf.calculos.anual[0].derivados.patrimonio;
+  assert.equal(der.v, 126491 - 15958); assert.equal(der.estado, ESTADOS.CALCULADO); assert.ok(der.entradas.length === 2);
+  assert.ok(validarInforme(inf).ok, validarInforme(inf).errores.join('|'));
+});

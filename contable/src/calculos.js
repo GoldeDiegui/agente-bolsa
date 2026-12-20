@@ -16,6 +16,7 @@ export const FORMULAS = Object.freeze({
   tbvps: { expr: 'valor contable tangible / acciones en circulación (mismo proveedor y periodo)', unidad: 'moneda/acción' },
   costIncome: { expr: 'gastos de explotación no financieros / ingresos totales netos (solo con cifras oficiales de la misma fuente)', unidad: 'fracción' },
   pasivos: { expr: 'activos − patrimonio neto', unidad: 'moneda' },
+  patrimonioAtribuible: { expr: 'patrimonio total (con minoritarios) − intereses minoritarios', unidad: 'moneda' },
   caja: { expr: 'efectivo e inversiones a corto plazo, o efectivo y equivalentes, preferentemente de la misma fuente que la deuda (el concepto usado se detalla en «entradas»)', unidad: 'moneda' },
   margenBruto: { expr: 'beneficio bruto / ingresos', unidad: 'fracción' },
   margenOperativo: { expr: 'resultado operativo / ingresos', unidad: 'fracción' },
@@ -147,6 +148,11 @@ export function completar(items, perfil = 'industrial', per = null) {
   const poner = (k, d) => { if (d.estado === ESTADOS.CALCULADO) o[k] = d; };
   if (!tieneValor(o.beneficioBruto)) poner('beneficioBruto', calcular('beneficioBruto', { ingresos: o.ingresos, costeVentas: o.costeVentas }, (x) => x.ingresos - Math.abs(x.costeVentas)));
   if (!tieneValor(o.pasivos)) poner('pasivos', calcular('pasivos', { activos: o.activos, patrimonio: o.patrimonioTotal ?? o.patrimonio }, (x) => x.activos - x.patrimonio));
+  // Si la fuente solo informa el patrimonio TOTAL (con minoritarios) como «patrimonio» (AT&T), el atribuible a la matriz se deriva: total − minoritarios.
+  // Así el ROE y el apalancamiento no usan un patrimonio que incluye a los minoritarios frente a un beneficio atribuible.
+  if (tieneValor(o.patrimonio) && /^StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest$/.test(o.patrimonio.tag ?? '') && tieneValor(o.minoritarios) && o.minoritarios.v > 0 && (o.minoritarios.fuente ?? o.patrimonio.fuente) === o.patrimonio.fuente) {
+    poner('patrimonio', calcular('patrimonioAtribuible', { patrimonioTotal: o.patrimonio, minoritarios: o.minoritarios }, (x) => x.patrimonioTotal - x.minoritarios, per, { traza: true }));
+  }
   // caja de una sola fuente: efectivo + inversiones a corto plazo SI ambos vienen de la misma fuente; sustituye a un total de otra fuente (que queda como referencia externa)
   if (tieneValor(o.efectivo) && tieneValor(o.inversionesCortoPlazo) && o.efectivo.fuente && o.efectivo.fuente === o.inversionesCortoPlazo.fuente && !(tieneValor(o.efectivoEInversiones) && o.efectivoEInversiones.fuente === o.efectivo.fuente)) {
     poner('efectivoEInversiones', calcular('efectivoEInversiones', { efectivo: o.efectivo, inversionesCortoPlazo: o.inversionesCortoPlazo }, (x) => x.efectivo + x.inversionesCortoPlazo, per, { traza: true }));
