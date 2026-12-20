@@ -7,6 +7,7 @@ import { cargarUniverso } from './universo.js';
 import { leerJson, leerCrudos, guardarCrudos, guardarInforme, escribirIndice, escribirSiCambia, DIR_POR_DEFECTO } from './almacen.js';
 import { construirInforme, validarInforme } from './informe.js';
 import { mapaTickerCik, descargarCompanyFacts, normalizarCompanyFacts } from './fuentes/sec.js';
+import { enriquecerPatrimonioTemporal } from './fuentes/sec-instancia.js';
 import { descargarYahoo, normalizarCacheRepo, unirYahoo, conceptosEnCacheRepo, YAHOO } from './fuentes/yahoo.js';
 import { CONCEPTOS_BANCA } from './modelo.js';
 
@@ -62,7 +63,12 @@ export async function actualizar({
           const cik = ciks.get(u.simbolo.toUpperCase());
           if (!cik) throw new Error('sin CIK en la SEC');
           const j = await descargarCompanyFacts(cik, { fetchFn });
-          if (j) crudos.sec = normalizarCompanyFacts(j, { obtenido: new Date(ahora).toISOString().slice(0, 10) });
+          if (j) {
+            crudos.sec = normalizarCompanyFacts(j, { obtenido: new Date(ahora).toISOString().slice(0, 10) });
+            // solo si la identidad del balance no cuadra y falta el patrimonio temporal: se busca en la instancia XBRL del filing (hechos con dimensión)
+            try { const notas = await enriquecerPatrimonioTemporal(crudos.sec, cik, { fetchFn }); if (notas.length) crudos.sec.notasBalance = notas; }
+            catch (e) { crudos.sec.notasBalance = [`patrimonio temporal dimensional no consultado (${e.message})`]; }
+          }
         } catch (e) { errores.push(`SEC: ${e.message}`); }
       }
       if (forzar || caduca('yahoo')) {

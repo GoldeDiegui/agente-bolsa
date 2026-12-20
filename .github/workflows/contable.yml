@@ -131,25 +131,6 @@ jobs:
             ${{ runner.temp }}/contable-validacion/ultima-ejecucion.json
           if-no-files-found: warn
 
-  diagnostico-balance:
-    name: Diagnóstico temporal de balance (solo lectura; se retirará)
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Balance de BLK (hechos XBRL y balance presentado)
-        env:
-          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-        run: node contable/herramientas/diagnostico-balance.mjs BLK
-
   simulacion-diaria:
     name: Simulación del trabajo diario con todo el universo (solo lectura; no publica nada)
     if: github.event_name == 'pull_request'

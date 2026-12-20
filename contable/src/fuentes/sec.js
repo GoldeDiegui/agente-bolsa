@@ -73,12 +73,12 @@ function recopilar(json) {
         const clave = def.tipo === 'saldo' ? x.end : `${x.start}|${x.end}`;
         let e = mapa.get(clave);
         if (!e || p < e.p) { e = { p, tag, versiones: [] }; mapa.set(clave, e); }
-        if (p === e.p) e.versiones.push({ val: x.val, filed: x.filed, form: x.form });
+        if (p === e.p) e.versiones.push({ val: x.val, filed: x.filed, form: x.form, accn: x.accn });
         // Etiquetas de ingresos que pueden ser una PARTE del total (MET: «ingresos de contratos con clientes» 2.436 M$ frente a «Revenues» 77.084 M$): gana la mayor
         else if (def.mayorEntre?.includes(tag) && def.mayorEntre.includes(e.tag)) {
           const nuevo = x.val;
           const actual = e.versiones.length ? vigente(e.versiones).val : -Infinity;
-          if (nuevo > actual) { e = { p, tag, versiones: [{ val: x.val, filed: x.filed, form: x.form }] }; mapa.set(clave, e); }
+          if (nuevo > actual) { e = { p, tag, versiones: [{ val: x.val, filed: x.filed, form: x.form, accn: x.accn }] }; mapa.set(clave, e); }
         }
       }
     });
@@ -93,7 +93,7 @@ export function normalizarCompanyFacts(json, { obtenido } = {}) {
   if (!h) return null;
   const anual = {}, trimestral = {}, reexpresiones = [];
   const hoy = (obtenido ?? new Date().toISOString()).slice(0, 10);
-  const orig = (e, v) => ({ v: v.val, estado: ESTADOS.VERIFICADO, fuente: 'sec', tag: e.tag, presentado: v.filed, form: v.form, obtenido: hoy });
+  const orig = (e, v) => ({ v: v.val, estado: ESTADOS.VERIFICADO, fuente: 'sec', tag: e.tag, presentado: v.filed, form: v.form, ...(v.accn ? { accn: v.accn } : {}), obtenido: hoy });
   const poner = (dest, fin, concepto, d) => { ((dest[fin] ??= {})[concepto] = d); };
   let ultimoFin = '0000-00-00';
 
