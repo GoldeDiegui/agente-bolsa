@@ -151,11 +151,20 @@ jobs:
           set +e
           node contable/cli.js actualizar --minutos=35
           node contable/cli.js validar; V=$?
-          node contable/cli.js validar-real > "$RUNNER_TEMP/validar-real.txt" 2>&1; R=$?
+          node contable/cli.js validar-real --md="$RUNNER_TEMP/validar-real.md" > "$RUNNER_TEMP/validar-real.txt" 2>&1; R=$?
           node contable/cli.js cobertura
-          grep -E "^Resumen|BLOQUEANTE|limitación|aviso" "$RUNNER_TEMP/validar-real.txt" | head -150
+          grep -E "^Resumen" "$RUNNER_TEMP/validar-real.txt"
+          grep -E "✗ BLOQUEANTE" "$RUNNER_TEMP/validar-real.txt" | head -200
           echo "codigos: validar=$V validar-real=$R"
           if [ "$V" != "0" ] || [ "$R" != "0" ]; then echo "::error title=la simulación del trabajo diario habría IMPEDIDO publicar::validar=$V validar-real=$R"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulacion-diaria
+          path: |
+            ${{ runner.temp }}/validar-real.md
+            ${{ runner.temp }}/validar-real.txt
+          if-no-files-found: warn
 
   datos:
     name: Actualizar datos contables
