@@ -110,14 +110,27 @@ export function verificarInforme(inf, { refs = null } = {}) {
   // coherencia
   out.chequeos.push(simple('ingresos-positivos', ing == null || ing > 0, ing == null || ing > 0 ? 'coincide' : 'DIFERENTE', 'los ingresos deben ser positivos'));
   out.chequeos.push(simple('efectivo-no-negativo', val(it, 'efectivo') == null || val(it, 'efectivo') >= 0, 'coherencia', 'el efectivo no puede ser negativo'));
-  // identidad del balance: activos = pasivos + patrimonio total (SIN tolerancia ampliada; solo redondeo 0,5 %)
+  // identidad del balance: activos = pasivos + patrimonio total (SIN tolerancia ampliada; solo redondeo 0,5 %). Recalculada aparte, con la misma norma:
+  // solo es definitiva si todos los términos son de la MISMA fuente; con fuentes mezcladas una diferencia es un aviso (no concluyente), no un error.
   {
     const A = val(it, 'activos'), P = val(it, 'pasivos'), pasivoDerivado = it.pasivos?.estado === 'calculado';
-    const tot = val(it, 'patrimonioTotal'), pat = val(it, 'patrimonio'), mi = val(it, 'minoritarios');
-    const E0 = tot ?? (pat != null && mi != null ? pat + mi : null), E = E0 != null ? E0 + (val(it, 'patrimonioTemporal') ?? 0) : null;
+    const fu = (k) => (tieneValor(it[k]) ? it[k].fuente : null), S = fu('activos');
+    const mis = (k) => (fu(k) === S ? val(it, k) : null);
+    let tot = mis('patrimonioTotal'); const pat = mis('patrimonio'), mi = mis('minoritarios');
+    if (tot != null && pat != null && tot - pat < -0.005 * Math.abs(A)) tot = null;           // total < atribuible: dato no fiable (se declara en el informe)
+    let E = tot ?? (pat != null && mi != null ? pat + mi : pat), concl = tot != null || (pat != null && mi != null), mezcla = fu('pasivos') !== S;
+    const sinTotalDescartado = tot == null && pat != null && mi == null && tieneValor(it.patrimonioTotal) && val(it, 'patrimonioTotal') - pat < -0.005 * Math.abs(A);
+    if (sinTotalDescartado) concl = true;
+    if (E == null) { const o = val(it, 'patrimonioTotal') ?? (val(it, 'patrimonio') != null && val(it, 'minoritarios') != null ? val(it, 'patrimonio') + val(it, 'minoritarios') : val(it, 'patrimonio')); if (o != null) { E = o; mezcla = true; concl = false; } }
+    if (E != null) E += mis('patrimonioTemporal') ?? 0;
     if (A == null || P == null || pasivoDerivado) out.chequeos.push(simple('balance-cuadra', false, 'no verificable', 'faltan pasivos originales: no se puede comprobar la identidad', 'limitacion'));
-    else if (E == null) { const dif = Math.abs(A - P - pat) / Math.abs(A); out.chequeos.push(dif <= 0.005 ? simple('balance-cuadra', true, 'cuadra', '') : simple('balance-cuadra', false, `no concluyente (${(dif * 100).toFixed(2)} %)`, 'sin minoritarios ni patrimonio total: la diferencia puede deberse a ellos', 'aviso')); }
-    else { const dif = Math.abs(A - P - E) / Math.abs(A); out.chequeos.push(simple('balance-cuadra', dif <= 0.005, dif <= 0.005 ? 'cuadra' : 'DESCUADRADO', `activos ${A} − pasivos ${P} − patrimonio total ${E} = ${(dif * 100).toFixed(3)} % de los activos (tolerancia 0,5 %)`)); }
+    else if (E == null) out.chequeos.push(simple('balance-cuadra', false, 'no verificable', 'falta el patrimonio', 'limitacion'));
+    else {
+      const dif = Math.abs(A - P - E) / Math.abs(A);
+      if (dif <= 0.005) out.chequeos.push(simple('balance-cuadra', true, 'cuadra', `activos ${A} − pasivos ${P} − patrimonio ${E} = ${(dif * 100).toFixed(3)} % de los activos${mezcla ? ' (fuentes mezcladas)' : ''}`));
+      else if (mezcla || !concl) out.chequeos.push(simple('balance-cuadra', false, `no concluyente (${(dif * 100).toFixed(2)} %)`, mezcla ? 'activos, pasivos y patrimonio de fuentes distintas: la diferencia no es concluyente' : 'sin minoritarios ni patrimonio total: la diferencia puede deberse a ellos', 'aviso'));
+      else out.chequeos.push(simple('balance-cuadra', false, 'DESCUADRADO', `activos ${A} − pasivos ${P} − patrimonio total ${E} = ${(dif * 100).toFixed(3)} % de los activos (tolerancia 0,5 %)`));
+    }
   }
   const cerosFalsos = Object.entries(m0).filter(([, m]) => ['ausente', 'no_significativo', 'no_aplica', 'inconsistente'].includes(m?.estado) && m.v !== null).map(([k]) => k);
   out.chequeos.push(simple('sin-valores-fantasma', cerosFalsos.length === 0, cerosFalsos.length ? 'DIFERENTE' : 'coincide', cerosFalsos.join(', ')));

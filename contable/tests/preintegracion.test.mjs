@@ -221,3 +221,33 @@ test('AT&T: si el «patrimonio» de la SEC es el total con minoritarios, el atri
   assert.equal(der.v, 126491 - 15958); assert.equal(der.estado, ESTADOS.CALCULADO); assert.ok(der.entradas.length === 2);
   assert.ok(validarInforme(inf).ok, validarInforme(inf).errores.join('|'));
 });
+
+// ---------- balances señalados por la simulación del universo completo (A, EBAY, MCK, OMC, SBAC, BLK) ----------
+const bal = (o) => verificarBalance(completar(o, 'industrial', '2025-12-31'));
+test('Agilent: un patrimonio total inferior al atribuible (−226 frente a 6.741) se descarta, se declara y el balance cuadra con el atribuible', () => {
+  const r = bal({ activos: sec(12727), pasivos: sec(5986), patrimonio: sec(6741), patrimonioTotal: sec(-226) });
+  assert.equal(r.estado, 'cuadra'); assert.match(r.nota, /descartado/);
+});
+test('EBAY: activos y pasivos de la SEC con el patrimonio total de Yahoo (fuentes distintas) no es un descuadre: se usa el patrimonio de la SEC y cuadra', () => {
+  const r = bal({ activos: sec(17437), pasivos: sec(12954), patrimonio: sec(4483), patrimonioTotal: yh(4615) });
+  assert.equal(r.estado, 'cuadra');
+});
+test('fuentes mezcladas con diferencia: no concluyente (no bloqueante); misma fuente con diferencia: descuadre', () => {
+  const mez = bal({ activos: sec(1000), pasivos: yh(600), patrimonioTotal: sec(300) });
+  assert.equal(mez.estado, 'no_concluyente'); assert.equal(mez.mezclaFuentes, true);
+  assert.equal(bal({ activos: sec(1000), pasivos: sec(600), patrimonioTotal: sec(300) }).estado, 'no_cuadra');
+});
+test('MCK / OMC: con el patrimonio temporal (participaciones rescatables) la identidad cuadra', () => {
+  assert.equal(bal({ activos: sec(82323), pasivos: sec(83157), patrimonioTotal: sec(-1777) }).estado, 'no_cuadra'); // sin el dato rescatable la diferencia sigue siendo real
+  assert.equal(bal({ activos: sec(82323), pasivos: sec(83157), patrimonioTotal: sec(-1777), patrimonioTemporal: sec(943) }).estado, 'cuadra');
+});
+test('SBAC: el patrimonio total de Yahoo (que ya incluye lo rescatable) no se suma al patrimonio temporal de la SEC', () => {
+  const r = bal({ activos: sec(11575), pasivos: yh(16350.3), patrimonio: sec(-4853.5), patrimonioTotal: yh(-4775.26), patrimonioTemporal: sec(78.26) });
+  assert.notEqual(r.estado, 'no_cuadra');
+});
+test('el validador usa la misma norma: fuentes mezcladas con diferencia = aviso, no bloqueante', () => {
+  const items = { ...completo(sec), activos: sec(1000), pasivos: yh(600), patrimonio: sec(300), patrimonioTotal: sec(300), minoritarios: sec(0) };
+  const inf = informe('sec', items, { trimestres: FINES_Q });
+  const c = verificarInforme(inf).chequeos.find((x) => x.id === 'balance-cuadra');
+  assert.ok(c.ok === false ? c.severidad !== 'bloqueante' : true, JSON.stringify(c));
+});

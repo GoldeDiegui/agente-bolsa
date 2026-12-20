@@ -187,17 +187,32 @@ export function verificarBalance(it) {
   const A = tieneValor(it.activos) ? it.activos.v : null, P = tieneValor(it.pasivos) ? it.pasivos.v : null;
   if (A == null || P == null) return { estado: 'no_verificable', motivo: 'faltan activos o pasivos' };
   if (it.pasivos.estado === ESTADOS.CALCULADO) return { estado: 'no_verificable', motivo: 'los pasivos se han derivado del propio patrimonio (activos − patrimonio): la identidad sería circular' };
+  // La identidad solo es DEFINITIVA si todos sus términos vienen de la MISMA fuente: SEC y Yahoo definen distinto el patrimonio total (p. ej. Yahoo incluye
+  // las participaciones rescatables en los minoritarios: SBAC) y a veces una fuente reexpresa el balance (EBAY). Con fuentes mezcladas, una diferencia es «no concluyente».
+  const fu = (d) => (tieneValor(d) ? (fuentesDe(d).length === 1 ? fuentesDe(d)[0] : 'mixta') : null);
+  const S = fu(it.activos);
+  const misma = (d) => tieneValor(d) && fu(d) === S;
+  let mezcla = fu(it.pasivos) !== S;
+  let nota = null;
+  let tot = misma(it.patrimonioTotal) ? it.patrimonioTotal : null;
+  const pat = misma(it.patrimonio) ? it.patrimonio : null, mi = misma(it.minoritarios) ? it.minoritarios : null;
+  // un patrimonio total MENOR que el atribuible implicaría minoritarios negativos: dato no fiable (Agilent: total −226 M$ frente a atribuible 6.741 M$); se descarta y se declara
+  if (tot && pat && tot.v - pat.v < -TOL_BALANCE * Math.abs(A)) { nota = `patrimonio total descartado: es inferior al atribuible (${tot.v} < ${pat.v}), lo que implicaría minoritarios negativos`; tot = null; }
   let E = null, via = null, concluyente = true;
-  if (tieneValor(it.patrimonioTotal)) { E = it.patrimonioTotal.v; via = 'patrimonioTotal'; }
-  else if (tieneValor(it.patrimonio) && tieneValor(it.minoritarios)) { E = it.patrimonio.v + it.minoritarios.v; via = 'patrimonio + minoritarios'; }
-  else if (tieneValor(it.patrimonio)) { E = it.patrimonio.v; via = 'patrimonio atribuible (sin minoritarios informados)'; concluyente = false; }
+  if (tot) { E = tot.v; via = 'patrimonioTotal'; }
+  else if (pat && mi) { E = pat.v + mi.v; via = 'patrimonio + minoritarios'; }
+  else if (pat) { E = pat.v; via = 'patrimonio atribuible (sin minoritarios informados)'; concluyente = !nota ? false : true; }
+  else if (tieneValor(it.patrimonioTotal)) { E = it.patrimonioTotal.v; via = `patrimonioTotal de otra fuente (${fu(it.patrimonioTotal)})`; mezcla = true; }
+  else if (tieneValor(it.patrimonio) && tieneValor(it.minoritarios)) { E = it.patrimonio.v + it.minoritarios.v; via = 'patrimonio + minoritarios de otra fuente'; mezcla = true; }
+  else if (tieneValor(it.patrimonio)) { E = it.patrimonio.v; via = 'patrimonio atribuible de otra fuente (sin minoritarios informados)'; mezcla = true; concluyente = false; }
   if (E == null) return { estado: 'no_verificable', motivo: 'falta el patrimonio' };
-  const T = tieneValor(it.patrimonioTemporal) ? it.patrimonioTemporal.v : 0;
+  const T = misma(it.patrimonioTemporal) ? it.patrimonioTemporal.v : 0;
   if (T) via += ' + patrimonio temporal';
   E += T;
   const dif = A - P - E, difPct = Math.abs(dif) / Math.abs(A);
-  const base = { via, activos: A, pasivos: P, patrimonio: E, dif: redondear(dif), difPct: Number(difPct.toFixed(5)), tolerancia: TOL_BALANCE };
+  const base = { via, activos: A, pasivos: P, patrimonio: E, dif: redondear(dif), difPct: Number(difPct.toFixed(5)), tolerancia: TOL_BALANCE, ...(mezcla ? { mezclaFuentes: true } : {}), ...(nota ? { nota } : {}) };
   if (difPct <= TOL_BALANCE) return { estado: 'cuadra', ...base };
+  if (mezcla) return { estado: 'no_concluyente', ...base, motivo: 'activos, pasivos y patrimonio proceden de fuentes distintas, que definen el patrimonio de forma diferente: la diferencia no es concluyente' };
   return { estado: concluyente ? 'no_cuadra' : 'no_concluyente', ...base, ...(concluyente ? {} : { motivo: 'no se informan los intereses minoritarios: la diferencia puede deberse a ellos' }) };
 }
 
