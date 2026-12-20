@@ -88,3 +88,30 @@ for (const r of ['R2', 'R3', 'R4', 'R5']) {
     console.log(`(${r}: ${txt.split('\n')[0].slice(0, 80)})`);
   } catch (e) { console.log(`${r} ERROR ${e.message}`); }
 }
+
+// instancia XBRL del filing: hechos con dimensiones de patrimonio temporal / participaciones rescatables
+for (const a of [accnUlt, '0001193125-26-071966']) {
+  const dir = `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${a.replace(/-/g, '')}`;
+  try {
+    const idx = await pedir(`${dir}/index.json`, { headers: cab });
+    const nombres = (idx.directory?.item ?? []).map((x) => `${x.name}(${x.size})`);
+    console.log(`-- índice ${a}: ${nombres.filter((x) => !/^R\d+\.htm/.test(x)).join(' ')}`);
+    const inst = (idx.directory?.item ?? []).map((x) => x.name).find((n) => /_htm\.xml$/.test(n)) ?? (idx.directory?.item ?? []).map((x) => x.name).find((n) => /\.xml$/.test(n) && !/(_cal|_def|_lab|_pre|FilingSummary|MetaLinks)/.test(n));
+    if (!inst) { console.log('sin instancia XBRL'); continue; }
+    const xml = await pedir(`${dir}/${inst}`, { headers: cab, tipo: 'texto', timeout: 120000 });
+    console.log(`instancia ${inst}: ${xml.length} bytes`);
+    const ctx = new Map();
+    for (const m of xml.matchAll(/<xbrli:context id="([^"]+)">([\s\S]*?)<\/xbrli:context>/g)) {
+      const inst1 = /<xbrli:instant>([^<]+)</.exec(m[2])?.[1] ?? null;
+      const dims = [...m[2].matchAll(/<xbrldi:explicitMember dimension="([^"]+)">([^<]+)</g)].map((d) => `${d[1]}=${d[2]}`);
+      const tipadas = [...m[2].matchAll(/<xbrldi:typedMember dimension="([^"]+)"/g)].map((d) => d[1]);
+      ctx.set(m[1], { inst: inst1, dims: [...dims, ...tipadas.map((t) => `${t}=<typed>`)] });
+    }
+    console.log(`contextos: ${ctx.size}`);
+    for (const m of xml.matchAll(/<([\w-]+:[\w]*(?:Temporary|Redeemable)[\w]*)\b([^>]*)>([^<]*)</g)) {
+      const cr = /contextRef="([^"]+)"/.exec(m[2])?.[1]; const c = ctx.get(cr);
+      if (!c?.inst || c.inst < '2025-12-01') continue;
+      console.log(`   ${m[1]} ${c.inst} dims=[${c.dims.join('; ')}] val=${m[3]} attrs=${m[2].replace(/contextRef="[^"]+"/, '').trim().slice(0, 80)}`);
+    }
+  } catch (e) { console.log(`instancia ${a} ERROR ${e.message}`); }
+}
