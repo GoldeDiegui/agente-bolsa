@@ -30,7 +30,7 @@
 
 | Conjunto | Resultado |
 |---|---|
-| Pruebas del módulo contable (`node --test contable/tests/*.test.mjs`) | **124 / 124** (87 de la fase anterior + 37 nuevas de preintegración) |
+| Pruebas del módulo contable (`node --test contable/tests/*.test.mjs`) | **125 / 125** (87 de la fase anterior + 38 nuevas de preintegración) |
 | Pruebas del agente bursátil (`npm test`, copia limpia de la rama) | **40 / 40** |
 | Ficheros modificados respecto a `main` fuera de `contable/**` | solo `.github/workflows/contable.yml` |
 | Validación con datos reales | **33 empresas (las 27 anteriores + 6 señaladas por la simulación), 1 bloqueante abierto: BLK** (balance de BlackRock sin explicar; ver `LIMITACIONES.md`) |

@@ -1,6 +1,6 @@
 # Limitaciones del agente contable (actualizado el 18-dic-2026)
 
-1. **Validación con datos reales acotada.** Se ha validado con 27 empresas (12 iniciales + 15 añadidas el 18-dic-2026; ver `PRUEBAS.md`) y se simula el trabajo diario con todo el universo en la PR. Pasar esa validación demuestra coherencia interna y contraste SEC/Yahoo, no que las cifras coincidan con la memoria anual: solo se han contrastado a mano unas pocas (Santander, BBVA, Microsoft, Apple y las cifras recalculadas de la lista de `PRUEBAS.md`).
+1. **Validación con datos reales acotada.** Se ha validado con 33 empresas (12 iniciales + 21 añadidas el 18-20-dic-2026; ver `PRUEBAS.md`) y se simula el trabajo diario con todo el universo en la PR. Pasar esa validación demuestra coherencia interna y contraste SEC/Yahoo, no que las cifras coincidan con la memoria anual: solo se han contrastado a mano unas pocas (Santander, BBVA, Microsoft, Apple y las cifras recalculadas de la lista de `PRUEBAS.md`).
 2. **IBEX 35 solo con Yahoo** (proveedor, sin contrastar). Los informes llevan nivel de datos «bajo» salvo cobertura alta y se indica «sin fuente oficial». Yahoo suele dar 4-5 ejercicios y pocos trimestres; muchas empresas españolas publican semestralmente, por lo que el TTM de cuatro trimestres a menudo no estará disponible. Fuentes oficiales (ESEF/CNMV, filings.xbrl.org) quedan para una fase posterior; el contrato de datos ya admite una fuente nueva en `fuentes/` y `fusion.js`.
 3. **S&P 500**: la SEC cubre empresas con formularios 10-K/10-Q/20-F/40-F y etiquetas `us-gaap`. Empresas con `ifrs-full` o etiquetas a medida tendrán datos parciales y se completarán con Yahoo.
 4. **Deuda**: Yahoo incluye arrendamientos; la suma de etiquetas de la SEC, no. No se mezclan en un mismo periodo.
@@ -24,7 +24,7 @@
 - Un dato «verificado» solo prueba que viene de la SEC tal como se presentó; no sustituye la lectura del informe anual.
 
 
-## Estado tras la ampliación de la muestra (27 empresas, diciembre 2026)
+## Estado tras la ampliación de la muestra (33 empresas, diciembre 2026)
 
 **Protección técnica del IBEX 35 (y de cualquier empresa sin fuente oficial).** Cada informe lleva `calidadDatos.aptitudDecisionesInversion` (`apta` / `no_apta`, con motivos y aviso). Solo es `apta` con fuente oficial (SEC) presente, fuente de calidad `alta` y consistencia, actualidad y cobertura no bajas. El contrato (`validarInforme`) rechaza un informe sin fuente oficial marcado como apto, un dato que no sea de la SEC marcado como «verificado» y una aptitud que no coincida con la recalculada desde las dimensiones. `resumenCompacto` devuelve `ratios: null` si no es apto (las cifras van aparte en `ratiosSoloReferenciaNoVerificados`) y `getContableParaDecision` no devuelve ninguna cifra si el informe no es apto o está caducado. Los 9 valores del IBEX analizados salen `no_apta`.
 
