@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // CLI del agente contable (aislado). Uso: node contable/cli.js <actualizar|recalcular|informe|narrar|cobertura|validar|validar-real> [SIMBOLO] [--opciones]
 import { actualizar, recalcular } from './src/actualizar.js';
-import { leerInforme, guardarInforme, listarInformes, escribirIndice, DIR_POR_DEFECTO } from './src/almacen.js';
+import { leerJson, leerInforme, guardarInforme, listarInformes, escribirIndice, DIR_POR_DEFECTO } from './src/almacen.js';
 import { validarInforme } from './src/informe.js';
 import { verificarInforme, resumenValidacion, aMarkdown } from './src/validacion.js';
 import fs from 'node:fs';
+import path from 'node:path';
 import { narrar } from './src/narrador/index.js';
 import { elegirProveedor } from './src/narrador/proveedores.js';
 
@@ -38,11 +39,16 @@ async function main() {
     const r = resumenValidacion(lista); const md = aMarkdown(lista);
     if (opt.md) fs.writeFileSync(opt.md, md); else console.log(md);
     const faltan = pos.filter((s) => !lista.some((v) => v.simbolo === s));
+    // un informe que el propio contrato rechaza («informe no válido») es un ERROR DE DATOS, no un fallo de descarga: bloquea
+    const ult = leerJson(path.join(dir, 'ultima-ejecucion.json'));
+    const invalidos = (ult?.errores ?? []).filter((e) => (!pos.length || pos.includes(e.simbolo)) && /^informe no válido/.test(e.error));
+    for (const e of invalidos) r.bloqueantes.push(`${e.simbolo}: informe-valido (INFORME NO VÁLIDO) — ${e.error.slice(0, 300)}`);
+    const faltanInfra = faltan.filter((s) => !invalidos.some((e) => e.simbolo === s));
     console.log(`\nResumen: ${r.empresas} empresa(s), ${r.chequeos} chequeos: ${r.bloqueantes.length} BLOQUEANTE(S), ${r.avisos.length} aviso(s), ${r.limitaciones.length} limitación(es) conocida(s)`);
     r.bloqueantes.forEach((x) => console.log(' ✗ BLOQUEANTE ' + x)); r.avisos.forEach((x) => console.log(' ! aviso ' + x)); r.limitaciones.forEach((x) => console.log(' · limitación ' + x));
-    if (faltan.length) console.log(`::warning title=sin informe (infraestructura)::No hay informe de ${faltan.join(', ')}: fallo de descarga, no de datos`);
+    if (faltanInfra.length) console.log(`::warning title=sin informe (infraestructura)::No hay informe de ${faltanInfra.join(', ')}: fallo de descarga, no de datos`);
     // salida 1 = errores de datos que bloquean la publicación; 2 = fallo de infraestructura (faltan informes), no concluyente; 0 = sin bloqueantes
-    process.exitCode = r.bloqueantes.length ? 1 : faltan.length ? 2 : 0;
+    process.exitCode = r.bloqueantes.length ? 1 : faltanInfra.length ? 2 : 0;
   } else { console.log('Uso: node contable/cli.js <actualizar|recalcular|informe SIM|narrar SIM|cobertura|validar|validar-real> [--dir= --estado= --forzar --max=N --minutos=N --narrar]'); process.exitCode = cmd ? 2 : 0; }
 }
 async function narrarTodos(max) {

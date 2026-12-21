@@ -107,3 +107,18 @@ test('contrato: el informe con patrimonio temporal dimensional es válido; se re
   const mal = validarInforme(base({ ...t, v: t.v + 1e9 }));
   assert.equal(mal.ok, false); assert.match(mal.errores.join(' '), /solo caben cifras originales/);
 });
+
+test('validar-real: un informe rechazado por el contrato es un BLOQUEANTE (exit 1), no un «fallo de descarga»; un fallo de red sigue siendo no concluyente (exit 2)', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const cli = path.resolve(import.meta.dirname, '../cli.js');
+  const correr = (error) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'blk-'));
+    fs.writeFileSync(path.join(d, 'ultima-ejecucion.json'), JSON.stringify({ errores: [{ simbolo: 'BLK', error }] }));
+    return spawnSync('node', [cli, 'validar-real', 'BLK', `--dir=${d}`], { encoding: 'utf8' });
+  };
+  const inval = correr('informe no válido: datos.anual[0].items.patrimonioTemporal: en «datos» solo caben cifras originales');
+  assert.equal(inval.status, 1); assert.match(inval.stdout, /BLOQUEANTE BLK: informe-valido/);
+  const red = correr('SEC: HTTP 503');
+  assert.equal(red.status, 2);
+});
