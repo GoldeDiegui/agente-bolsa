@@ -93,3 +93,17 @@ test('periodo sin accession (datos de Yahoo o crudos antiguos): no se consulta n
   await enriquecerPatrimonioTemporal({ anual: { '2025-12-31': p }, trimestral: {} }, '1', { fetchFn: servidor(XML10Q, log) });
   assert.equal(log.length, 0);
 });
+
+test('contrato: el informe con patrimonio temporal dimensional es válido; se rechaza si la suma no coincide con sus componentes', async () => {
+  const { construirInforme, validarInforme } = await import('../src/informe.js');
+  const { ESTADOS } = await import('../src/modelo.js');
+  const t = construirPatrimonioTemporal(extraerTemporalDimensional(XML10Q, '2025-12-31'), { accn: 'A', archivo: 'f', presentado: 'p', form: '10-K', obtenido: '2026-12-21' });
+  const base = (tt) => {
+    const mk = (n) => ({ v: n * M, estado: ESTADOS.VERIFICADO, fuente: 'sec', tag: 'T', presentado: '2026-02-25', form: '10-K', obtenido: '2026-12-21', accn: 'A' });
+    const anual = { '2025-12-31': { ingresos: mk(24000), beneficioNeto: mk(6000), resultadoOperativo: mk(9000), flujoOperativo: mk(5000), activos: mk(169998), pasivos: mk(108456), patrimonio: mk(55888), patrimonioTotal: mk(56115), minoritarios: mk(227), patrimonioTemporal: tt } };
+    return construirInforme({ sec: { fuente: 'sec', obtenido: '2026-12-21', moneda: 'USD', anual, trimestral: {}, reexpresiones: [] }, actualizadoEn: '2026-12-21T00:00:00Z' }, { simbolo: 'BLK', nombre: 'BlackRock', mercado: 'S&P 500', perfil: 'financiero' }, { ahora: Date.parse('2026-12-21') });
+  };
+  assert.equal(validarInforme(base(t)).ok, true, JSON.stringify(validarInforme(base(t)).errores));
+  const mal = validarInforme(base({ ...t, v: t.v + 1e9 }));
+  assert.equal(mal.ok, false); assert.match(mal.errores.join(' '), /solo caben cifras originales/);
+});

@@ -9,6 +9,7 @@ import { SEC_UA } from './sec.js';
 import { verificarBalance } from '../calculos.js';
 import { ESTADOS } from '../modelo.js';
 
+export const FORMULA_SUMA_DIMENSIONAL = 'suma de hechos dimensionales publicados en el filing';
 export const TAGS_TEMPORAL = Object.freeze([
   'TemporaryEquityCarryingAmountIncludingPortionAttributableToNoncontrollingInterests',
   'TemporaryEquityCarryingAmountAttributableToParent',
@@ -50,7 +51,7 @@ export function construirPatrimonioTemporal(componentes, meta) {
   const total = componentes.reduce((a, c) => a + c.v, 0);
   if (!(total > 0)) return null;
   return {
-    v: total, estado: ESTADOS.CALCULADO, confianza: 'alta', fuente: 'sec', tag: tags[0], formula: 'suma de hechos dimensionales publicados en el filing',
+    v: total, estado: ESTADOS.CALCULADO, confianza: 'alta', fuente: 'sec', tag: tags[0], formula: FORMULA_SUMA_DIMENSIONAL,
     componentes: componentes.map((c) => ({ dimension: c.dim, v: c.v })), accn: meta.accn, archivo: meta.archivo, presentado: meta.presentado, form: meta.form, obtenido: meta.obtenido,
   };
 }

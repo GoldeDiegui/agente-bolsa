@@ -4,6 +4,7 @@
 //   calculos        resultados del CÓDIGO (ratios, tendencias, derivados), cada uno con fórmula y confianza
 //   evaluacion      conclusiones por REGLAS sobre los cálculos (fortalezas, debilidades, anomalías, resumen); determinista
 //   interpretacion  texto de un narrador (reglas o IA) SIN cifras propias; se añade aparte y nunca altera los bloques anteriores
+import { FORMULA_SUMA_DIMENSIONAL } from './fuentes/sec-instancia.js';
 import crypto from 'node:crypto';
 import { fusionar } from './fusion.js';
 import { calcularEmpresa, completar, compararReferencias, verificarBalance, FORMULAS } from './calculos.js';
@@ -316,8 +317,11 @@ export function validarInforme(inf) {
       const conValor = [ESTADOS.VERIFICADO, ESTADOS.PROVEEDOR, ESTADOS.CALCULADO, ESTADOS.ESTIMADO].includes(nodo.estado);
       if (conValor && !(typeof nodo.v === 'number' && Number.isFinite(nodo.v))) e.push(`${ruta}: valor no numérico en estado ${nodo.estado}`);
       if (!conValor && nodo.v !== null) e.push(`${ruta}: ${nodo.estado} debe tener v = null`);
-      // en «datos» solo caben cifras originales; la única excepción es el trimestre obtenido por diferencia de acumulados publicados
-      if (bloque === 'datos' && ![ESTADOS.VERIFICADO, ESTADOS.PROVEEDOR].includes(nodo.estado) && !(nodo.estado === ESTADOS.CALCULADO && nodo.formula === 'trimestre-por-diferencia')) e.push(`${ruta}: en «datos» solo caben cifras originales`);
+      // en «datos» solo caben cifras originales; excepciones: el trimestre obtenido por diferencia de acumulados publicados y la suma de hechos
+      // dimensionales publicados en un filing de la SEC (con sus componentes y accession, y la suma debe coincidir con ellos)
+      const sumaDimensional = nodo.estado === ESTADOS.CALCULADO && nodo.formula === FORMULA_SUMA_DIMENSIONAL && nodo.fuente === 'sec' && nodo.accn && Array.isArray(nodo.componentes) && nodo.componentes.length > 0
+        && Math.abs(nodo.componentes.reduce((a, c) => a + c.v, 0) - nodo.v) < 1;
+      if (bloque === 'datos' && ![ESTADOS.VERIFICADO, ESTADOS.PROVEEDOR].includes(nodo.estado) && !(nodo.estado === ESTADOS.CALCULADO && nodo.formula === 'trimestre-por-diferencia') && !sumaDimensional) e.push(`${ruta}: en «datos» solo caben cifras originales`);
       if ((bloque === 'datos') && !(nodo.fuente && nodo.tag && nodo.obtenido)) e.push(`${ruta}: falta fuente, etiqueta o fecha de obtención`);
       if ([ESTADOS.CALCULADO, ESTADOS.ESTIMADO].includes(nodo.estado) && !(nodo.formula && nodo.confianza)) e.push(`${ruta}: calculado sin fórmula o confianza`);
       if (nodo.estado === ESTADOS.ESTIMADO && !nodo.supuesto) e.push(`${ruta}: estimado sin supuesto explícito`);
