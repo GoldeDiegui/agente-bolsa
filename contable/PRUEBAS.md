@@ -26,22 +26,29 @@
 3. Contrastar a mano una muestra con el informe anual oficial (`referencias.ejemplo.json`).
 
 
-## Resultados actuales (18-dic-2026)
+## Resultados actuales (21-dic-2026)
 
 | Conjunto | Resultado |
 |---|---|
-| Pruebas del módulo contable (`node --test contable/tests/*.test.mjs`) | **125 / 125** (87 de la fase anterior + 38 nuevas de preintegración) |
+| Pruebas del módulo contable (`node --test contable/tests/*.test.mjs`) | **135 / 135** (sintéticas: 87 de la fase anterior + 38 de preintegración + 10 de BLK/contrato/validador) |
 | Pruebas del agente bursátil (`npm test`, copia limpia de la rama) | **40 / 40** |
 | Ficheros modificados respecto a `main` fuera de `contable/**` | solo `.github/workflows/contable.yml` |
-| Validación con datos reales | **33 empresas (las 27 anteriores + 6 señaladas por la simulación), 1 bloqueante abierto: BLK** (balance de BlackRock sin explicar; ver `LIMITACIONES.md`) |
+| Validación con datos reales (33 empresas, Actions) | **0 bloqueantes**, 619 chequeos, 7 avisos, 14 limitaciones; 33/33 informes generados |
+| Simulación del universo completo (540 empresas, Actions) | **0 bloqueantes**, 9.848 chequeos, 158 avisos, 180 limitaciones; `validar` = 0, `validar-real` = 0; 1 empresa sin datos (REE.MC) |
 
 **Muestra de validación real** (SEC + Yahoo para EE. UU.; Yahoo para España): inicial AAPL MSFT JNJ KO JPM NEE SAN.MC BBVA.MC ITX.MC IBE.MC TEF.MC REP.MC; ampliación NVDA (tecnología), CAT (industria, arrendamiento a terceros), PG y HD y WMT (consumo, arrendamientos, patrimonio negativo/minoritarios), PFE (salud, intangibles y deuda), XOM (energía, cambio de CIK), DUK (utilities), T (arrendamientos, minoritarios, deuda), BAC (banco), MET (seguros), SPG (inmobiliario, participaciones rescatables), CABK.MC, ACS.MC, IAG.MC (IBEX con Yahoo).
 
-**Hallazgos de la ampliación**: dos falsos bloqueantes del propio validador (SPG, PFE) y cuatro errores reales del agente (MET ingresos parciales, SPG patrimonio temporal, AT&T patrimonio, CAT deuda), todos corregidos con prueba de no regresión y sin tocar tolerancias; ver `LIMITACIONES.md`. Antes de las correcciones, la validación real de las 27 empresas fallaba con 3 chequeos bloqueantes (SPG y PFE); ahora no hay ninguno y ninguna tolerancia se ha relajado.
+**Hallazgos de la ampliación**: dos falsos bloqueantes del propio validador (SPG, PFE) y cuatro errores reales del agente (MET ingresos parciales, SPG patrimonio temporal, AT&T patrimonio, CAT deuda), todos corregidos con prueba de no regresión y sin tocar tolerancias; ver `LIMITACIONES.md`. Antes de las correcciones, la validación real de la ampliación fallaba con 3 chequeos bloqueantes (SPG y PFE); ahora no hay ninguno y ninguna tolerancia se ha relajado.
 
 ## Job `simulacion-diaria` (solo en pull requests)
 
 Reproduce, sin token de escritura y sin publicar, la secuencia del primer trabajo programado: descarga del universo completo sin datos previos, `validar`, `validar-real` y `cobertura`. Falla si `validar` o `validar-real` devolverían un código distinto de 0, que es exactamente lo que impediría publicar tras la fusión. Resultado actual: 540 empresas procesadas en ~14 min, `validar` correcto, **1 bloqueante (BLK)**; la primera simulación tenía 6, cinco de ellos corregidos (ver `LIMITACIONES.md`).
+
+## Pruebas de BLK (`blk-temporal.test.mjs`, sintéticas)
+
+El XML es una instancia sintética con la estructura real de BLK (cifras reales del balance presentado). Cubren: el balance sin temporal sigue DESCUADRADO al 3,19 % (la tolerancia no se relaja); extracción solo de hechos de una dimensión y del instante pedido; la suma cierra el balance con trazabilidad; variante de dimensión del 10-K; sin peticiones si el balance ya cuadra o ya hay temporal; si el valor hallado no cierra la identidad no se usa; fallo de red o ausencia de hechos sin inventar nada; el contrato rechaza una suma que no coincida con sus componentes; `validar-real` trata un informe inválido como bloqueante (código 1) y un fallo de red como no concluyente (código 2).
+
+**Qué NO demuestran:** que BLK cuadre en datos reales; eso lo demuestran la validación real y la simulación de arriba.
 
 ## Pruebas de preintegración (`preintegracion.test.mjs`)
 

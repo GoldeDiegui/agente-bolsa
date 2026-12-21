@@ -6,7 +6,7 @@ Segundo agente del proyecto: analiza las cuentas de las empresas del universo (S
 
 | Capa | Qué hace | Quién lo hace |
 |---|---|---|
-| Fuentes | SEC `companyfacts` (verificado, S&P 500) y Yahoo (proveedor, S&P 500 + IBEX 35) | `src/fuentes/` |
+| Fuentes | SEC `companyfacts` (verificado, S&P 500) y Yahoo (proveedor, S&P 500 + IBEX 35) | `src/fuentes/` |. Si el balance de la SEC no cuadra y falta el patrimonio temporal, se lee la instancia XBRL del filing (`sec-instancia.js`): `companyfacts` no publica hechos con dimensión (caso BLK)
 | Fusión | Une fuentes por periodo; la SEC prevalece, Yahoo rellena y contrasta (discrepancias >2 % registradas) | `src/fusion.js` |
 | Cálculo | Márgenes, crecimiento, ROE/ROA/ROIC, deuda neta/EBITDA, conversión de caja, devengos, TTM, tendencias | `src/calculos.js` (código) |
 | Anomalías | Solvencia, caja frente a beneficio, rentabilidad, contabilidad y calidad del dato | `src/anomalias.js` (código) |

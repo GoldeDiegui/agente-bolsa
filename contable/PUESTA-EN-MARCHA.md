@@ -7,7 +7,7 @@ El workflow `Agente contable` se ejecuta con el evento `pull_request` (solo si c
 | Trabajo | Permisos | Secretos | Qué hace |
 |---|---|---|---|
 | `pruebas` | solo lectura | ninguno | `node --test contable/tests/*.test.mjs` (incluye aislamiento: solo cambian `contable/` y `contable.yml`) y `npm ci && npm test` (las 40 pruebas del agente bursátil). |
-| `validacion-real` | solo lectura | opcional `SEC_USER_AGENT` | Descarga **datos reales** de 12 empresas (AAPL, MSFT, JNJ, KO, JPM, NEE, SAN.MC, ITX.MC, IBE.MC, TEF.MC, REP.MC, BBVA.MC), genera los informes en una carpeta temporal, ejecuta `validar-real` y publica el resultado en el **resumen del trabajo** y como artefacto `validacion-real`. **Ya no es tolerante**: los errores de datos/cálculo (severidad *bloqueante*) hacen fallar el job; los fallos de descarga se avisan aparte como «no concluyente» (código 2) y los avisos y limitaciones conocidas se muestran sin bloquear (ver `PRUEBAS.md`). No escribe en ninguna rama y el narrador es el de reglas. |
+| `validacion-real` | solo lectura | opcional `SEC_USER_AGENT` | Descarga **datos reales** de 33 empresas (EE. UU. de varios sectores e IBEX; lista en `contable.yml`), genera los informes en una carpeta temporal, ejecuta `validar-real` y publica el resultado en el **resumen del trabajo** y como artefacto `validacion-real`. **Ya no es tolerante**: los errores de datos/cálculo (severidad *bloqueante*) hacen fallar el job; los fallos de descarga se avisan aparte como «no concluyente» (código 2) y los avisos y limitaciones conocidas se muestran sin bloquear (ver `PRUEBAS.md`). No escribe en ninguna rama y el narrador es el de reglas. |
 
 El trabajo `datos` **no** se ejecuta en pull requests.
 
