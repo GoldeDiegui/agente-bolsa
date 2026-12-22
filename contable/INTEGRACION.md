@@ -1,4 +1,18 @@
-# Integración con el agente bursátil (NO aplicada)
+# Integración con el agente bursátil
+
+## Estado actual: modo Shadow (experimental), sin influencia en decisiones
+
+El agente contable sigue **sin estar conectado a las decisiones**. Lo único activo es la capa Shadow (`SHADOW.md`): lee el análisis original publicado por el agente bursátil, genera una comparación con el informe contable y la guarda en `contable-datos/shadow/`; la ficha del valor puede mostrarla en una sección colapsada «Análisis contable complementario (experimental)». No se ha modificado ningún `.js` ni JSON de configuración de la raíz (la huella del experimento no cambia).
+
+### Cuándo tendría sentido pasar de Shadow a integración directa
+Solo si se cumplen **todas** estas condiciones, evaluadas con `shadow/indice.json` e `historial/` tras al menos un ciclo completo del experimento (2027) y decididas por el usuario:
+1. **Fiabilidad de datos**: ≥ 3 meses de ejecuciones diarias sin bloqueantes; cobertura de informes aptos suficiente en el universo que se invierte (hoy el IBEX no es apto: sin fuente oficial no habría información para esos valores); ratios bancarios resueltos si se invierte en financieras.
+2. **Valor demostrado**: los «posibles errores del original» revisados a mano resultan ser errores reales con frecuencia apreciable, y/o las señales «cuestiona» preceden de forma medible a malos resultados (o las «refuerza» a buenos) con una muestra suficiente y frente a un grupo de control, no por anécdotas.
+3. **Estabilidad del contrato**: sin cambios de esquema ni de umbrales durante el periodo de evaluación; los umbrales y tolerancias se fijan antes de mirar los resultados.
+4. **Reversibilidad**: la integración entra detrás de un interruptor (apagado por defecto), con la primera fase limitada a *vetar o rebajar* (nunca a elegir ni a aumentar posiciones) y con pruebas de no regresión con el módulo ausente.
+5. **Fecha**: no antes del cierre del experimento (31-dic-2027 según el protocolo) o con un nuevo experimento declarado, para no contaminar el actual.
+
+### Documento histórico: parche que se previó antes de la fase Shadow (NO aplicado)
 
 Estado: el agente contable está desconectado. Nada de esto se ha tocado. **Condiciones antes de conectar**: (1) la primera ejecución real en Actions valida los analizadores; (2) las pruebas de no regresión de abajo pasan; (3) el usuario decide cuándo, **después** de entender que cualquier cambio en `.js` de la raíz o `mandato.json` afecta al hash del experimento de 2027.
 

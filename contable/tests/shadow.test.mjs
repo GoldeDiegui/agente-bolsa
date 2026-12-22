@@ -17,7 +17,9 @@ import { generarShadow, leerShadow, listarShadow } from '../shadow/ejecutar.js';
 import { companyFactsSintetico, cacheRepoSintetica, metaIndustrial, metaIbex, AHORA } from './fixtures.mjs';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const informeSec = (meta = metaIndustrial, opts) => construirInforme({ sec: normalizarCompanyFacts(companyFactsSintetico(opts), { obtenido: '2024-03-05' }), actualizadoEn: '2024-03-05T00:00:00Z' }, meta, { ahora: AHORA });
+// los márgenes TTM contables (el proveedor publica los de los últimos 12 meses): se inyectan porque la empresa sintética no tiene los cuatro trimestres completos
+const conTtm = (inf, m = { margenNeto: 0.15, margenOperativo: 0.2 }) => { inf.calculos.ttm = { disponible: true, desde: '2023-01-01', hasta: '2023-12-31', items: {}, metricas: Object.fromEntries(Object.entries(m).map(([k, v]) => [k, { v, estado: 'calculado', confianza: 'alta', formula: k }])) }; return inf; };
+const informeSec = (meta = metaIndustrial, opts) => conTtm(construirInforme({ sec: normalizarCompanyFacts(companyFactsSintetico(opts), { obtenido: '2024-03-05' }), actualizadoEn: '2024-03-05T00:00:00Z' }, meta, { ahora: AHORA }));
 const informeIbex = () => construirInforme({ yahoo: normalizarCacheRepo(cacheRepoSintetica()), actualizadoEn: '2024-03-05T00:00:00Z' }, metaIbex, { ahora: AHORA });
 const original = (simbolo = 'SYN', { verdict = 'Atractiva', reasons } = {}) => ({ symbol: simbolo, name: 'Sintética', sector: 'Tecnología', market: 'S&P 500', verdict, score: 71, confidence: 0.9, scores: { valuation: 60, growth: 70, quality: 80 },
   reasons: reasons ?? [{ type: 'pos', text: 'Ingresos creciendo +10,0 % anual' }, { type: 'pos', text: 'Margen neto 15,0 %' }, { type: 'info', text: 'Deuda/recursos propios 0,40' }], redFlags: 0, source: 'yahoo', dataAgeH: 3 });
@@ -48,6 +50,19 @@ test('comparación numérica: coincidencias, matices y posibles errores del orig
   assert.equal(matiza.resultado, 'matiza');
 });
 
+test('periodos distintos (ROE, crecimientos del proveedor frente a ejercicio cerrado): «no comparable», nunca discrepancia ni posible error', () => {
+  // caso real que destapó la primera ejecución (CAT): el proveedor da crecimientos del último trimestre/TTM y la contabilidad el ejercicio cerrado
+  const d = construir({ proveedor: { ...M_OK, roe: 56, revGrowth: 17.3, epsGrowth: 46 } });
+  for (const id of ['roe', 'crecimientoIngresos', 'crecimientoBpa']) assert.equal(d.comparacion.comprobaciones.find((x) => x.id === id).resultado, 'no_comparable', id);
+  assert.deepEqual(d.comparacion.posiblesErroresOriginal, []);
+  assert.ok(!d.comparacion.cambiadas.some((c) => ['roe', 'crecimientoIngresos', 'crecimientoBpa'].includes(c.id)));
+  assert.ok(d.comparacion.incertidumbres.some((i) => /No comparables \(periodos distintos/.test(i)));
+  assert.notEqual(d.comparacion.confianza.sentido, 'disminuye');
+  const sinTtm = construir({ informe: (() => { const i = informeSec(); i.calculos.ttm = { disponible: false }; return i; })() });
+  assert.ok(sinTtm.comparacion.comprobaciones.filter((x) => ['margenNeto', 'margenOperativo'].includes(x.id)).every((x) => x.resultado === 'no_comparable'));
+  assert.equal(sinTtm.comparacion.confianza.sentido, 'se_mantiene', 'sin comprobaciones de la misma base no se aumenta la confianza');
+});
+
 test('la confianza NO sube por tener más datos: solo con calidad «alta» y ≥2 confirmaciones sin contradicciones', () => {
   const alto = construir();
   assert.equal(alto.contable.calidad.nivel, 'alto');
@@ -58,7 +73,7 @@ test('la confianza NO sube por tener más datos: solo con calidad «alta» y ≥
   assert.match(medio.comparacion.confianza.motivos[0], /no es «alta»/);
   const sinMetricas = construir({ proveedor: null });
   assert.equal(sinMetricas.comparacion.confianza.sentido, 'se_mantiene');
-  assert.ok(sinMetricas.comparacion.incertidumbres.some((i) => /no dispone de métricas del proveedor comparables/.test(i)));
+  assert.ok(sinMetricas.comparacion.incertidumbres.some((i) => /misma base temporal/.test(i)));
 });
 
 test('contradicción cualitativa (liquidez) → «cuestiona» y la confianza disminuye', () => {

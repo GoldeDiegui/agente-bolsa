@@ -40,10 +40,13 @@ const RECLAMOS = [
 ];
 // Señales contables que NO aportan un riesgo nuevo, sino incertidumbre sobre los propios datos
 const ANOMALIAS_DE_DATOS = new Set(['datos-desactualizados', 'fuentes-discrepan', 'historico-corto', 'balance-descuadrado', 'balance-no-concluyente', 'deuda-inconsistente', 'signos-incoherentes', 'reexpresion-cifras']);
-// Comparaciones numéricas con las métricas del proveedor del agente bursátil: [id, métrica original (en %), métrica contable, tolerancias (pp o relativa)]
+// Comparaciones numéricas con las métricas del proveedor del agente bursátil: [id, métrica original (en %), métrica contable, nombre, tolerancia «coincide» (pp), tolerancia «matiza» (pp), base temporal].
+// El proveedor publica cifras de los ÚLTIMOS 12 MESES (y crecimientos del último trimestre/TTM); el agente contable calcula sobre el último EJERCICIO CERRADO.
+// Solo se comparan como «coincide / matiza / discrepa» las que tienen la misma base (márgenes TTM contra márgenes TTM). El resto son «no comparables»: se muestran
+// como contexto, nunca como discrepancia ni como posible error (una comparación de periodos distintos daría falsos errores, como mostró la primera ejecución con datos reales).
 const NUMERICAS = [
-  ['margenNeto', 'netMargin', 'margenNeto', 'Margen neto', 2, 5], ['margenOperativo', 'opMargin', 'margenOperativo', 'Margen operativo', 2, 5],
-  ['roe', 'roe', 'roe', 'ROE', 3, 8], ['crecimientoIngresos', 'revGrowth', 'crecimientoIngresos', 'Crecimiento de ingresos', 4, 10], ['crecimientoBpa', 'epsGrowth', 'crecimientoBpa', 'Crecimiento del BPA', 10, 25],
+  ['margenNeto', 'netMargin', 'margenNeto', 'Margen neto', 2, 5, 'ttm'], ['margenOperativo', 'opMargin', 'margenOperativo', 'Margen operativo', 2, 5, 'ttm'],
+  ['roe', 'roe', 'roe', 'ROE', null, null, 'anual'], ['crecimientoIngresos', 'revGrowth', 'crecimientoIngresos', 'Crecimiento de ingresos', null, null, 'anual'], ['crecimientoBpa', 'epsGrowth', 'crecimientoBpa', 'Crecimiento del BPA', null, null, 'anual'],
 ];
 
 // ---------- sección contable ----------
@@ -77,7 +80,8 @@ function seccionContable(informe, ahora) {
   }
   const tend = Object.entries(informe.calculos?.tendencias ?? {}).filter(([, t]) => t?.disponible).map(([id, t]) => ({ id, desde: t.desde, hasta: t.hasta, anterior: t.anterior, ultimo: t.ultimo, direccion: t.direccion, confianza: t.confianza }));
   const ev = informe.evaluacion ?? {};
-  return { ...base, metricas: lista, ausentes, ttm: ttm?.disponible ? { desde: ttm.desde, hasta: ttm.hasta } : null, tendencias: tend, referenciaNoVerificada: null,
+  const ttmMetricas = ttm?.disponible ? ['margenOperativo', 'margenNeto', 'margenEbitda'].filter((id) => tieneValor(ttm.metricas?.[id])).map((id) => ({ id, valor: ttm.metricas[id].v, texto: pct(ttm.metricas[id].v), estado: ttm.metricas[id].estado, confianza: ttm.metricas[id].confianza ?? null, periodo: `${ttm.desde}..${ttm.hasta}` })) : [];
+  return { ...base, metricas: lista, ausentes, ttm: ttm?.disponible ? { desde: ttm.desde, hasta: ttm.hasta } : null, ttmMetricas, tendencias: tend, referenciaNoVerificada: null,
     fortalezas: (ev.fortalezas ?? []).map((x) => ({ id: x.id, texto: x.texto, confianza: x.confianza })),
     debilidades: (ev.debilidades ?? []).map((x) => ({ id: x.id, texto: x.texto, confianza: x.confianza })),
     riesgos: (ev.anomalias ?? []).map((x) => ({ id: x.id, titulo: x.titulo, severidad: x.severidad, categoria: x.categoria, detalle: x.detalle, confianza: x.confianza })),
@@ -108,21 +112,31 @@ function comparar(original, proveedor, c, informe) {
   for (const a of c.ausentes.filter((x) => x.estado !== 'no_aplica' && ['ndEbitda', 'roic', 'conversionFcf', 'coberturaIntereses'].includes(x.id))) incert(`${a.nombre}: no disponible (${a.motivo}).`);
 
   // 2) comparación numérica con las métricas del proveedor del agente bursátil
-  const cm = Object.fromEntries(c.metricas.map((m) => [m.id, m]));
-  for (const [id, mp, mc, nombre, tolOk, tolMat] of NUMERICAS) {
-    const o = proveedor?.[mp], k = cm[mc];
-    if (!Number.isFinite(o) || !k) continue;
+  const cm = Object.fromEntries(c.metricas.map((m) => [m.id, m])), ct = Object.fromEntries((c.ttmMetricas ?? []).map((m) => [m.id, m]));
+  const noComp = [];
+  for (const [id, mp, mc, nombre, tolOk, tolMat, base] of NUMERICAS) {
+    const o = proveedor?.[mp], k = base === 'ttm' ? ct[mc] : cm[mc];
+    if (!Number.isFinite(o)) continue;
+    if (base !== 'ttm') {
+      if (!k) continue;
+      const dif = Math.abs(o - k.valor * 100);
+      out.comprobaciones.push({ id, concepto: nombre, original: { valor: +o.toFixed(2), unidad: '%', fuente: 'proveedor del agente bursátil (últimos 12 meses / trimestre más reciente)' }, contable: { valor: +(k.valor * 100).toFixed(2), unidad: '%', periodo: k.periodo, estado: k.estado, confianza: k.confianza }, diferenciaPp: +dif.toFixed(2), resultado: 'no_comparable', motivo: 'periodos distintos: el proveedor usa los últimos 12 meses y la contabilidad el último ejercicio cerrado' });
+      noComp.push(`${nombre} ${numero(o, 1)} % (proveedor, TTM) frente a ${k.texto} (ejercicio cerrado ${k.periodo})`);
+      continue;
+    }
+    if (!k) { out.comprobaciones.push({ id, concepto: nombre, original: { valor: +o.toFixed(2), unidad: '%' }, resultado: 'no_comparable', motivo: 'sin margen TTM contable con la misma base' }); continue; }
     const dif = Math.abs(o - k.valor * 100);
     const resultado = clasifica(dif, tolOk, tolMat);
-    out.comprobaciones.push({ id, concepto: nombre, original: { valor: +o.toFixed(2), unidad: '%', fuente: 'proveedor del agente bursátil (último TTM/anual publicado)' }, contable: { valor: +(k.valor * 100).toFixed(2), unidad: '%', periodo: k.periodo, estado: k.estado, confianza: k.confianza }, diferenciaPp: +dif.toFixed(2), tolerancias: { coincide: tolOk, matiza: tolMat }, resultado });
-    const t = `${nombre}: original ${numero(o, 1)} % frente a ${k.texto} en la contabilidad (${k.periodo})`;
+    out.comprobaciones.push({ id, concepto: nombre, original: { valor: +o.toFixed(2), unidad: '%', fuente: 'proveedor del agente bursátil (últimos 12 meses)' }, contable: { valor: +(k.valor * 100).toFixed(2), unidad: '%', periodo: k.periodo, estado: k.estado, confianza: k.confianza }, diferenciaPp: +dif.toFixed(2), tolerancias: { coincide: tolOk, matiza: tolMat }, resultado });
+    const t = `${nombre} (últimos 12 meses): original ${numero(o, 1)} % frente a ${k.texto} en la contabilidad (${k.periodo})`;
     if (resultado === 'coincide') out.confirmadas.push({ id, texto: `${t}: coincide dentro de ${tolOk} pp.` });
-    else if (resultado === 'matiza') out.cambiadas.push({ id, tipo: 'matiza', texto: `${t}: diferencia de ${numero(dif, 1)} pp (el original usa datos TTM del proveedor; la contabilidad, el último ejercicio cerrado).` });
+    else if (resultado === 'matiza') out.cambiadas.push({ id, tipo: 'matiza', texto: `${t}: diferencia de ${numero(dif, 1)} pp.` });
     else {
       out.cambiadas.push({ id, tipo: 'discrepa', texto: `${t}: diferencia de ${numero(dif, 1)} pp.` });
-      if (k.confianza === 'alta' && k.estado !== 'estimado') out.posiblesErroresOriginal.push({ id, texto: `${nombre}: el valor del proveedor usado por el análisis original difiere materialmente (${numero(dif, 1)} pp) de la cifra contable de confianza alta. Puede ser un error del proveedor o una diferencia de periodo/definición; no se corrige automáticamente: requiere revisión.`, original: o, contable: +(k.valor * 100).toFixed(2) });
+      if (k.confianza === 'alta' && k.estado !== 'estimado') out.posiblesErroresOriginal.push({ id, texto: `${nombre}: el valor del proveedor usado por el análisis original difiere materialmente (${numero(dif, 1)} pp) de la cifra contable de confianza alta con la misma base temporal. Puede ser un error del proveedor o una diferencia de definición; no se corrige automáticamente: requiere revisión.`, original: o, contable: +(k.valor * 100).toFixed(2) });
     }
   }
+  if (noComp.length) incert(`No comparables (periodos distintos, no son discrepancias): ${noComp.join('; ')}.`);
 
   // 3) razones cualitativas del original frente a las reglas contables
   const idsF = new Set(c.fortalezas.map((x) => x.id)), idsD = new Set(c.debilidades.map((x) => x.id)), idsA = new Set(c.riesgos.map((x) => x.id));
@@ -164,7 +178,7 @@ function comparar(original, proveedor, c, informe) {
     out.impactoPotencial = out.riesgosAdicionales.length || out.cambiadas.length ? 'matiza' : confirm ? 'refuerza_debil' : 'sin_cambios';
     out.confianza = { sentido: 'se_mantiene', motivos: [confirm >= 2 && !nivelAlto ? 'Las comprobaciones coinciden pero la calidad global de los datos contables no es «alta»: no basta para aumentar la confianza.' : 'La información contable no aporta evidencia suficiente para cambiar la confianza.', ...(out.riesgosAdicionales.length ? [`Señala ${out.riesgosAdicionales.length} aspecto(s) a vigilar de severidad media.`] : [])], resumen: resumenBase };
   }
-  if (!out.comprobaciones.length) incert('El análisis original no dispone de métricas del proveedor comparables en la caché: la comparación numérica no se ha podido hacer.');
+  if (!out.comprobaciones.some((x) => x.resultado !== 'no_comparable')) incert('No hay métricas del proveedor con la misma base temporal que las contables: la comparación numérica no se ha podido hacer.');
   return out;
 }
 
