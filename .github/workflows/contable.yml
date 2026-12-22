@@ -186,6 +186,17 @@ jobs:
           node contable/cli.js validar-shadow; V=$?
           for f in site/analyses.json data/fundamentals.json data/state.json; do sha256sum "$CONTABLE_ESTADO/$f"; done | diff -q - "$RUNNER_TEMP/estado-antes.txt" && echo "estado del agente bursátil intacto"
           node -e "const i=require('$CONTABLE_DIR/shadow/indice.json'); console.log('RESUMEN-SHADOW', JSON.stringify(i.resumen), 'total', i.total)"
+          node -e "
+            const fs=require('fs'),d='$CONTABLE_DIR/shadow';const c={contra:{},altos:{},errores:{},solo:{contra:0,altos:0,ambos:0}};
+            const inc=(o,k)=>o[k]=(o[k]||0)+1;
+            for(const f of fs.readdirSync(d).filter(x=>x.endsWith('.json')&&x!=='indice.json')){const j=JSON.parse(fs.readFileSync(d+'/'+f));const k=j.comparacion;if(k.impactoPotencial!=='cuestiona')continue;
+              const cn=k.cambiadas.filter(x=>x.tipo==='contradice'||x.tipo==='discrepa'),al=k.riesgosAdicionales.filter(r=>r.severidad==='alta');
+              cn.forEach(x=>inc(c.contra,x.id));al.forEach(x=>inc(c.altos,x.id));
+              (k.posiblesErroresOriginal||[]).forEach(x=>inc(c.errores,x.id));
+              inc(c.solo,cn.length&&al.length?'ambos':cn.length?'contra':'altos');}
+            console.log('DIAGNOSTICO-CUESTIONA',JSON.stringify(c));
+            const e={};for(const f of fs.readdirSync(d).filter(x=>x.endsWith('.json')&&x!=='indice.json')){const j=JSON.parse(fs.readFileSync(d+'/'+f));(j.comparacion.posiblesErroresOriginal||[]).forEach(x=>inc(e,x.id));}
+            console.log('DIAGNOSTICO-POSIBLES-ERRORES',JSON.stringify(e));"
           for s in JPM BAC CAT PG NVDA AAPL MSFT SAN.MC; do echo "=================== $s"; node contable/cli.js shadow-comparar $s; done
           echo "codigos: shadow=$S validar-shadow=$V"
           if [ "$S" = "1" ] || [ "$V" != "0" ]; then echo "::error title=shadow con errores::shadow=$S validar-shadow=$V"; exit 1; fi
