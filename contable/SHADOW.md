@@ -40,7 +40,7 @@
 4. **Los posibles errores del original no se corrigen**: se señalan (diferencia material con una cifra contable de confianza alta) y exigen revisión.
 5. **Sin IA**: el narrador es por reglas; no se necesita ninguna clave. La IA no puede inventar cifras porque no interviene.
 
-Tolerancias de comparación con las métricas del proveedor del agente bursátil (puntos porcentuales; «coincide» / «matiza» / «discrepa»): margen neto y operativo 2 / 5; ROE 3 / 8; crecimiento de ingresos 4 / 10; crecimiento del BPA 10 / 25. El original usa datos TTM del proveedor y la contabilidad el último ejercicio cerrado, por lo que se admiten diferencias de periodo (de ahí el nivel «matiza»).
+Comparación numérica: **solo se compara lo que tiene la misma base temporal**. El margen neto (proveedor, 12 meses) se compara con el margen neto TTM de la contabilidad: tolerancias 2 pp «coincide», 5 pp «matiza», más «discrepa». El margen operativo, el ROE y los crecimientos de ingresos y BPA del proveedor son **«no comparables»** (el proveedor publica el último trimestre o 12 meses, según la fuente; la contabilidad, el ejercicio cerrado): se muestran como contexto en las incertidumbres y nunca como discrepancia ni «posible error». La lectura cualitativa «Ingresos creciendo…» del original tampoco se trata como contradicción por la misma razón. Las tolerancias no están calibradas con histórico: son un punto de partida.
 
 ## Uso
 
@@ -56,3 +56,19 @@ En el workflow diario, el paso «Shadow» va después de las validaciones y **no
 ## Cómo evaluar si aporta valor (y qué NO demuestran las pruebas)
 
 Las pruebas automáticas comprueban reglas y garantías de aislamiento con datos sintéticos; **no demuestran que la información contable mejore las tesis**. Eso solo puede medirse con el tiempo: comparar en `shadow/historial/` las tesis originales y enriquecidas con lo que ocurrió después (resultados trimestrales, caídas, recortes de dividendo), y revisar los `posiblesErroresOriginal` uno a uno. Criterios sugeridos para plantear el paso a integración directa: ver «Recomendación» en `INTEGRACION.md`.
+
+
+## Lección con datos reales (22-dic-2026)
+
+La primera ejecución sobre el universo marcó 285 de 384 informes aptos como «cuestiona» y 271 con «posibles errores»: era ruido por comparar periodos distintos (p. ej. CAT, crecimiento de ingresos 17,3 % del proveedor frente a 4,3 % del ejercicio cerrado). Se corrigió comparando solo márgenes con base TTM. Una segunda lectura (diagnóstico en la simulación) mostró que 38 «cuestiona» venían del margen operativo (Yahoo publica el último trimestre) y 38 de la lectura de ingresos; ambos pasan ahora a contexto. Los «cuestiona» restantes deben leerse como **señales a revisar**, no como errores: provienen sobre todo de riesgos contables de severidad alta (patrimonio negativo, apalancamiento, cobertura de intereses, dilución) que el original, con solo cuatro ratios, no contempla. La distribución definitiva figura en el último `RESUMEN-SHADOW` de la simulación.
+
+## Ejemplos comparativos (simulación con datos reales del universo)
+
+| Valor (sector) | Informe contable | Impacto potencial | Confianza | Lectura |
+|---|---|---|---|---|
+| NVDA (tecnología) | apto, calidad alta | refuerza | aumenta | 4 confirmaciones (márgenes neto y operativo TTM coinciden; lectura de ingresos y de deuda confirmadas). Riesgos adicionales: acumulación de inventarios (DIO 125 días) y margen operativo -2,0 pp. |
+| CAT (industrial) | apto, calidad media | matiza | se mantiene | Márgenes coinciden, pero con calidad media no basta para subir la confianza. Aporta deuda neta/EBITDA 2,5x, cobertura 22,2x, ROIC 16 %. ROE y crecimientos: no comparables (periodos distintos). |
+| JPM (financiero) | apto, calidad media | refuerza_debil | se mantiene | Las métricas industriales (EBITDA, deuda neta, inventarios) se declaran «no aplica»; la aportación es limitada. |
+| SAN.MC (IBEX) | NO apto (sin fuente oficial) | sin_evidencia_verificada | se mantiene | Sin cifras en la comparación; solo una referencia etiquetada «NO VERIFICADO». |
+
+Para ver cualquier caso completo: `node contable/cli.js shadow-comparar <SIMBOLO>`.

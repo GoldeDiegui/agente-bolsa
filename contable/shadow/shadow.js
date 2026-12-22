@@ -35,7 +35,7 @@ const fmtValor = (f, v, moneda) => (f === 'importe' ? importe(v, moneda) : f(v))
 const RECLAMOS = [
   { re: /^Deuda\/recursos propios/i, nombre: 'endeudamiento', confirma: { pos: ['caja-neta', 'apalancamiento-bajo', 'cobertura-alta'], neg: ['apalancamiento-alto', 'cobertura-intereses-baja'] }, contradice: { pos: ['apalancamiento-alto', 'cobertura-intereses-baja', 'patrimonio-negativo'], neg: ['caja-neta', 'apalancamiento-bajo'] } },
   { re: /^Liquidez ajustada/i, nombre: 'liquidez', confirma: { neg: ['liquidez-ajustada'] }, contradice: { neg: ['liquidez-holgada'] } },
-  { re: /^Ingresos creciendo/i, nombre: 'crecimiento de ingresos', confirma: { pos: ['crecimiento-ingresos'], neg: ['ingresos-caen'] }, contradice: { pos: ['ingresos-caen'], neg: ['crecimiento-ingresos'] } },
+  { re: /^Ingresos creciendo/i, nombre: 'crecimiento de ingresos', soloContexto: true, confirma: { pos: ['crecimiento-ingresos'], neg: ['ingresos-caen'] }, contradice: { pos: ['ingresos-caen'], neg: ['crecimiento-ingresos'] } },
   { re: /^La empresa no tiene beneficios/i, nombre: 'rentabilidad', confirma: { neg: ['beneficio-negativo', 'perdidas-recurrentes'] }, contradice: { neg: [] } },
 ];
 // Señales contables que NO aportan un riesgo nuevo, sino incertidumbre sobre los propios datos
@@ -45,7 +45,7 @@ const ANOMALIAS_DE_DATOS = new Set(['datos-desactualizados', 'fuentes-discrepan'
 // Solo se comparan como «coincide / matiza / discrepa» las que tienen la misma base (márgenes TTM contra márgenes TTM). El resto son «no comparables»: se muestran
 // como contexto, nunca como discrepancia ni como posible error (una comparación de periodos distintos daría falsos errores, como mostró la primera ejecución con datos reales).
 const NUMERICAS = [
-  ['margenNeto', 'netMargin', 'margenNeto', 'Margen neto', 2, 5, 'ttm'], ['margenOperativo', 'opMargin', 'margenOperativo', 'Margen operativo', 2, 5, 'ttm'],
+  ['margenNeto', 'netMargin', 'margenNeto', 'Margen neto', 2, 5, 'ttm'], ['margenOperativo', 'opMargin', 'margenOperativo', 'Margen operativo', null, null, 'ambigua'],
   ['roe', 'roe', 'roe', 'ROE', null, null, 'anual'], ['crecimientoIngresos', 'revGrowth', 'crecimientoIngresos', 'Crecimiento de ingresos', null, null, 'anual'], ['crecimientoBpa', 'epsGrowth', 'crecimientoBpa', 'Crecimiento del BPA', null, null, 'anual'],
 ];
 
@@ -115,13 +115,13 @@ function comparar(original, proveedor, c, informe) {
   const cm = Object.fromEntries(c.metricas.map((m) => [m.id, m])), ct = Object.fromEntries((c.ttmMetricas ?? []).map((m) => [m.id, m]));
   const noComp = [];
   for (const [id, mp, mc, nombre, tolOk, tolMat, base] of NUMERICAS) {
-    const o = proveedor?.[mp], k = base === 'ttm' ? ct[mc] : cm[mc];
+    const o = proveedor?.[mp], k = base === 'ttm' ? ct[mc] : (base === 'ambigua' ? (ct[mc] ?? cm[mc]) : cm[mc]);
     if (!Number.isFinite(o)) continue;
     if (base !== 'ttm') {
       if (!k) continue;
       const dif = Math.abs(o - k.valor * 100);
-      out.comprobaciones.push({ id, concepto: nombre, original: { valor: +o.toFixed(2), unidad: '%', fuente: 'proveedor del agente bursátil (últimos 12 meses / trimestre más reciente)' }, contable: { valor: +(k.valor * 100).toFixed(2), unidad: '%', periodo: k.periodo, estado: k.estado, confianza: k.confianza }, diferenciaPp: +dif.toFixed(2), resultado: 'no_comparable', motivo: 'periodos distintos: el proveedor usa los últimos 12 meses y la contabilidad el último ejercicio cerrado' });
-      noComp.push(`${nombre} ${numero(o, 1)} % (proveedor, TTM) frente a ${k.texto} (ejercicio cerrado ${k.periodo})`);
+      out.comprobaciones.push({ id, concepto: nombre, original: { valor: +o.toFixed(2), unidad: '%', fuente: 'proveedor del agente bursátil (últimos 12 meses / trimestre más reciente)' }, contable: { valor: +(k.valor * 100).toFixed(2), unidad: '%', periodo: k.periodo, estado: k.estado, confianza: k.confianza }, diferenciaPp: +dif.toFixed(2), resultado: 'no_comparable', motivo: base === 'ambigua' ? 'base temporal del proveedor ambigua (Yahoo publica el último trimestre; Finnhub, los últimos 12 meses)' : 'periodos distintos: el proveedor usa los últimos 12 meses y la contabilidad el último ejercicio cerrado' });
+      noComp.push(base === 'ambigua' ? `${nombre} ${numero(o, 1)} % (proveedor, trimestre o 12 meses según fuente) frente a ${k.texto} (${k.periodo})` : `${nombre} ${numero(o, 1)} % (proveedor, TTM) frente a ${k.texto} (ejercicio cerrado ${k.periodo})`);
       continue;
     }
     if (!k) { out.comprobaciones.push({ id, concepto: nombre, original: { valor: +o.toFixed(2), unidad: '%' }, resultado: 'no_comparable', motivo: 'sin margen TTM contable con la misma base' }); continue; }
@@ -148,7 +148,8 @@ function comparar(original, proveedor, c, informe) {
       if (!rc.re.test(r.text)) continue;
       const conf = tiene(rc.confirma?.[r.type]), con = tiene(rc.contradice?.[r.type]);
       for (const i of [...conf, ...con]) reflejados.add(i);
-      if (con.length) out.cambiadas.push({ id: `razon-${rc.nombre}`, tipo: 'contradice', texto: `El original señala ${rc.nombre} («${r.text}») pero las reglas contables detectan lo contrario (${con.join(', ')}).` });
+      if (con.length && rc.soloContexto) incert(`La lectura del original sobre ${rc.nombre} («${r.text}») difiere de la contabilidad (${con.join(', ')}), pero el proveedor usa un periodo reciente distinto del ejercicio cerrado: no se trata como contradicción.`);
+      else if (con.length) out.cambiadas.push({ id: `razon-${rc.nombre}`, tipo: 'contradice', texto: `El original señala ${rc.nombre} («${r.text}») pero las reglas contables detectan lo contrario (${con.join(', ')}).` });
       else if (conf.length) out.confirmadas.push({ id: `razon-${rc.nombre}`, texto: `La lectura del original sobre ${rc.nombre} («${r.text}») se confirma con la contabilidad (${conf.join(', ')}).` });
     }
   }

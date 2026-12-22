@@ -55,3 +55,10 @@ El XML es una instancia sintética con la estructura real de BLK (cifras reales 
 - Actualidad: frecuencia trimestral/semestral/anual, 351-353 días con y sin trimestre reciente, retraso respecto del calendario, sin periodos.
 - Aptitud: IBEX solo con Yahoo nunca apto (con cobertura total), SEC coherente apta, descuadre o margen imposible → no apta, manipulación del indicador rechazada por el contrato y por el validador (bloqueante), `ratios: null` y `getContableParaDecision` fail-closed (también con informe caducado o sin indicador).
 - Hallazgos reales: SPG, PFE (caja derivada), CAT, MET, AT&T, plausibilidad de márgenes.
+
+
+## Modo Shadow (22-dic-2026)
+
+- Pruebas sintéticas: 157 del agente contable (22 de shadow y de interfaz) y 40 del agente bursátil, estas últimas ejecutadas en una copia SIN `contable/` ni `.github/` (el agente funciona igual sin el módulo).
+- Simulación del universo (542 valores): shadow no modifica `site/analyses.json`, `data/fundamentals.json` ni `data/state.json` (hash antes y después), `validar-shadow` devuelve 0 y el diagnóstico `DIAGNOSTICO-CUESTIONA` detalla las causas.
+- Las pruebas sintéticas demuestran las reglas y el aislamiento; **no** demuestran que lo contable mejore las tesis.

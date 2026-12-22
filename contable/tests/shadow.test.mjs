@@ -63,6 +63,13 @@ test('periodos distintos (ROE, crecimientos del proveedor frente a ejercicio cer
   assert.equal(sinTtm.comparacion.confianza.sentido, 'se_mantiene', 'sin comprobaciones de la misma base no se aumenta la confianza');
 });
 
+test('margen operativo del proveedor (trimestre en Yahoo, 12 meses en Finnhub) y lectura de ingresos con otro periodo: contexto, nunca contradicción ni posible error', () => {
+  const d = construir({ proveedor: { ...M_OK, opMargin: 40 }, original: original('SYN', { reasons: [{ type: 'pos', text: 'Ingresos creciendo +30,0 % anual' }] }), informe: (() => { const i = informeSec(); i.calculos.ttm.metricas.margenOperativo.v = 0.10; return i; })() });
+  assert.equal(d.comparacion.comprobaciones.find((x) => x.id === 'margenOperativo').resultado, 'no_comparable');
+  assert.deepEqual(d.comparacion.posiblesErroresOriginal, []);
+  assert.ok(!d.comparacion.cambiadas.some((c) => c.id === 'margenOperativo' || c.id === 'razon-crecimiento de ingresos'));
+});
+
 test('la confianza NO sube por tener más datos: solo con calidad «alta» y ≥2 confirmaciones sin contradicciones', () => {
   const alto = construir();
   assert.equal(alto.contable.calidad.nivel, 'alto');
