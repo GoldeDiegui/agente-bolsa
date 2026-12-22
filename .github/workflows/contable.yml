@@ -171,6 +171,31 @@ jobs:
             ${{ runner.temp }}/validar-real.txt
           if-no-files-found: warn
 
+      - name: "Shadow: comparar con el análisis original publicado (solo lectura; sin publicar)"
+        if: always()
+        env:
+          CONTABLE_DIR: ${{ runner.temp }}/contable-simulacion
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set +e
+          git clone --quiet --depth 1 --branch estado "https://github.com/${REPO}.git" "$RUNNER_TEMP/estado"
+          export CONTABLE_ESTADO="$RUNNER_TEMP/estado"
+          for f in site/analyses.json data/fundamentals.json data/state.json; do sha256sum "$CONTABLE_ESTADO/$f"; done > "$RUNNER_TEMP/estado-antes.txt"
+          node contable/cli.js shadow; S=$?
+          node contable/cli.js validar-shadow; V=$?
+          for f in site/analyses.json data/fundamentals.json data/state.json; do sha256sum "$CONTABLE_ESTADO/$f"; done | diff -q - "$RUNNER_TEMP/estado-antes.txt" && echo "estado del agente bursátil intacto"
+          node -e "const i=require('$CONTABLE_DIR/shadow/indice.json'); console.log('RESUMEN-SHADOW', JSON.stringify(i.resumen), 'total', i.total)"
+          for s in JPM BAC CAT PG NVDA AAPL MSFT SAN.MC; do echo "=================== $s"; node contable/cli.js shadow-comparar $s; done
+          echo "codigos: shadow=$S validar-shadow=$V"
+          if [ "$S" = "1" ] || [ "$V" != "0" ]; then echo "::error title=shadow con errores::shadow=$S validar-shadow=$V"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shadow-universo
+          path: ${{ runner.temp }}/contable-simulacion/shadow
+          if-no-files-found: warn
+
   datos:
     name: Actualizar datos contables
     if: github.event_name != 'pull_request'
@@ -237,6 +262,16 @@ jobs:
           # Los errores de datos o de cálculo (bloqueantes) impiden publicar en contable-datos; los avisos y las limitaciones conocidas no.
           node contable/cli.js validar-real
           node contable/cli.js cobertura
+
+      - name: Shadow (experimental; no bloquea ni influye en nada)
+        env:
+          CONTABLE_DIR: ${{ github.workspace }}/datos-contable
+        run: |
+          # Compara el análisis original del agente bursátil (lectura de la rama estado) con el informe contable y lo guarda en contable-datos/shadow.
+          # Si falla, se avisa pero NO impide publicar los datos contables: es una capa experimental.
+          [ -d estado ] && export CONTABLE_ESTADO="$GITHUB_WORKSPACE/estado"
+          node contable/cli.js shadow || echo "::warning title=shadow no generado::código $?"
+          node contable/cli.js validar-shadow || { echo "::warning title=shadow inválido::se elimina para no publicar documentos no válidos"; rm -rf "$CONTABLE_DIR/shadow"; }
 
       - name: Guardar datos (rama contable-datos, único destino de escritura)
         working-directory: datos-contable
