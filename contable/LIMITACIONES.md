@@ -66,3 +66,14 @@ Tras las correcciones, la simulación del universo completo da **0 bloqueantes e
 **Hallazgo de control corregido durante este trabajo:** un informe rechazado por el contrato de datos (`informe no válido`) se trataba en `validar-real` como «fallo de descarga» (código 2, no concluyente), de modo que una validación podía salir en verde sin el informe de la empresa. Ahora es un bloqueante (código 1).
 
 Otras limitaciones vistas en la simulación: 1 empresa sin datos (REE.MC: Yahoo no tiene cuentas; infraestructura/disponibilidad, no de datos), 158 avisos (diferencias de deuda y FCF frente a Yahoo con causa no identificada, mezclas de fuentes declaradas) y 180 limitaciones conocidas. 72 empresas del S&P 500 con SEC salen de calidad «baja» y 4 solo con Yahoo; ver el detalle en el informe de la simulación.
+
+
+## Limitaciones del modo Shadow
+
+- **Base temporal distinta:** el proveedor publica el último trimestre o 12 meses; la contabilidad, el ejercicio cerrado. Solo el margen neto (TTM) es comparable; ROE, margen operativo y crecimientos son contexto.
+- Las tolerancias (2 / 5 pp) no están calibradas con histórico.
+- Solo hay unas pocas reglas cualitativas (`RECLAMOS`) que leen por expresión regular el texto de las razones del original: un cambio de redacción en el agente bursátil las inutiliza sin avisar (se vería como menos confirmaciones).
+- El original usa pocos ratios (sin flujo de caja ni deuda neta), así que la mayoría de riesgos contables cuentan como «adicionales»: un «cuestiona» es una señal a revisar, no un error del original.
+- IBEX 35 no es apto (datos solo de Yahoo): sin cifras en la comparación.
+- No hay todavía evidencia de que la información contable mejore las tesis: solo puede medirse con tiempo y resultados reales.
+- La capa lee la rama `estado` y escribe solo en `contable-datos/shadow/`; si el agente bursátil cambia el formato de `analyses.json`, shadow deja de comparar (fail-closed).

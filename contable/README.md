@@ -62,3 +62,7 @@ Datos en `contable/datos/` (o `CONTABLE_DIR`): `crudos/`, `informes/`, `indice.j
 ## Calidad de los datos y validación (resumen)
 
 Cada informe separa cuatro dimensiones (`calidadDatos.dimensiones`): **cobertura**, **fuente** (oficial verificado / proveedor / calculado / estimado / ausente), **consistencia** (identidad del balance, conciliación de deuda, referencias externas) y **actualidad**. El nivel global es el peor de las cuatro. Además cada informe lleva un indicador explícito `aptitudDecisionesInversion` (`apta` solo con fuente oficial verificada y sin dimensión baja; el IBEX 35, solo con Yahoo, es siempre `no_apta`). La actualidad mide el periodo más reciente según la frecuencia de publicación. Ver `PRUEBAS.md` (tipos de prueba y severidades) y `FUENTES-OFICIALES-IBEX.md`.
+
+
+## Modo Shadow
+Comparación experimental entre el análisis original del agente bursátil y la información contable. No influye en decisiones ni carteras. Ver [SHADOW.md](SHADOW.md) e [INTEGRACION.md](INTEGRACION.md).

@@ -88,3 +88,7 @@ Criterio sugerido para dar por buena la fase: 0 chequeos fallidos en las empresa
 1. Actions → «Agente contable» → «Disable workflow» (detiene el disparador programado sin tocar código).
 2. Borrar la rama `contable-datos` (solo contiene datos generados).
 3. Revertir la fusión con una PR de revert (`git revert -m 1 <commit de fusión>`), que elimina `contable/` y el workflow.
+
+
+## Qué ocurre con Shadow al fusionar
+El trabajo `datos` ejecuta un paso adicional «Shadow» tras generar los informes: lee la rama `estado` (solo lectura), escribe en `contable-datos/shadow/` y, si `validar-shadow` falla, borra esa carpeta antes de guardar. No bloquea la actualización de datos contables. La web carga estos archivos de forma perezosa y los muestra como sección experimental plegada. No hay ninguna clave en el frontend.
