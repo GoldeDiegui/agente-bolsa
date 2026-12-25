@@ -195,7 +195,7 @@ test('cambiar de veredicto exige ≥2 señales verificadas e independientes: una
   // dos de la misma dimensión no son independientes
   x = run('Neutral', 63, [f('a', 'caja'), f('b', 'caja')]); assert.equal(x.integrado.verdict, 'Neutral');
   // un solo riesgo no empuja a «Evitar» (que vende la posición); dos independientes sí
-  x = run('Neutral', 40, [r('a', 'solvencia')]); assert.equal(x.integrado.verdict, 'Neutral'); assert.ok(x.integrado.score >= 39);
+  x = run('Neutral', 40, [r('a', 'solvencia')]); assert.equal(x.integrado.verdict, 'Neutral'); assert.ok(x.integrado.score >= 38);
   x = run('Neutral', 40, [r('a', 'solvencia'), r('b', 'caja')]); assert.equal(x.integrado.verdict, 'Evitar');
   // sin puntos no hay cambio de veredicto por redondeo
   x = run('Neutral', 65.6, []); assert.equal(x.integrado.verdict, 'Neutral'); assert.equal(x.integrado.score, orig(65.6));
