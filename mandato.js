@@ -45,6 +45,12 @@ export const SCHEMA = [
   N('riesgo.targetAtrPct', 2.5, 0.5, 10, 'Volatilidad diaria (ATR %) que recibe el tamaño de compra normal'),
   N('riesgo.sizeMin', 0.5, 0.1, 1, 'Factor mínimo de tamaño para valores muy volátiles'),
   N('riesgo.sizeMax', 1.2, 1, 3, 'Factor máximo de tamaño para valores muy tranquilos'),
+  // integración con el agente contable (señales verificadas en fuente oficial; ver contable/INTEGRACION.md). activo=false ⇒ análisis idéntico al original
+  B('contable.activo', true, 'El análisis bursátil incorpora las señales del agente contable (solo informes aptos y vigentes). false = sin influencia contable'),
+  N('contable.puntosMaxRiesgo', 5, 0, 15, 'Tope de puntos (0-100) que los riesgos contables confirmados pueden restar a la puntuación de un valor'),
+  N('contable.puntosMaxFortaleza', 5, 0, 15, 'Tope de puntos que las fortalezas contables confirmadas pueden sumar a la puntuación de un valor'),
+  N('contable.confianzaMax', 0.05, 0, 0.15, 'Variación máxima (±) de la confianza del análisis por la contabilidad (0 = no la cambia)'),
+  N('contable.diasMax', 4, 1, 30, 'Antigüedad máxima (días) de las señales contables; más antiguas se descartan'),
   // efectivo
   N('efectivo.floorPct', 15, 0, 90, 'Colchón mínimo de efectivo (% del patrimonio) en condiciones normales'),
   N('efectivo.floorCautionPct', 20, 0, 90, 'Colchón con el S&P 500 en cautela'),

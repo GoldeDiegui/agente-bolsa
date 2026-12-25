@@ -30,7 +30,7 @@ const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest
 test('informe apto: sección contable con estado/periodo/fuente por métrica, original intacto y sin campos de decisión', () => {
   const d = construir();
   assert.equal(validarShadow(d).ok, true, JSON.stringify(validarShadow(d).errores));
-  assert.equal(d.influyeEnDecisiones, false); assert.equal(d.modo, 'experimental'); assert.match(d.aviso, /NO interviene en las decisiones reales/);
+  assert.equal(d.influyeEnDecisiones, false); assert.equal(d.modo, 'experimental'); assert.match(d.aviso, /NO interviene en las decisiones/);
   assert.equal(d.original.veredicto, 'Atractiva'); assert.equal(d.original.puntuacion, 71);
   assert.ok(d.contable.apto && d.contable.metricas.length > 5);
   for (const m of d.contable.metricas) { assert.ok(m.estado); assert.ok(m.periodo); assert.ok(m.formula); }
@@ -148,7 +148,7 @@ test('tres sectores (financiero, industrial, tecnológico) generan documentos v�
 
 test('el texto de consola refleja el modo experimental y la tesis original', () => {
   const t = textoShadow(construir());
-  assert.match(t, /MODO EXPERIMENTAL/); assert.match(t, /ORIGINAL: Atractiva/); assert.match(t, /IMPACTO POTENCIAL/);
+  assert.match(t, /COMPARACIÓN DE REFERENCIA/); assert.match(t, /ORIGINAL: Atractiva/); assert.match(t, /IMPACTO POTENCIAL/);
 });
 
 function montarEstado(dir, simbolos) {

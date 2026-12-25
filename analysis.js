@@ -6,6 +6,7 @@ import { getTech } from './technicals.js';
 import { sourceWeight } from './news.js';
 import { M, weights, mandateHash } from './mandato.js';
 import { componentWeightMult, calibHash } from './evidencia.js';
+import { leerSenales, aplicarContable, razonesContables } from './contable-puente.js';
 
 const BY = new Map(UNIVERSE.map((u) => [u.symbol, u]));
 const DAY = 86400e3;
@@ -369,20 +370,38 @@ function compute(u) {
     if (news.red) reasons.push({ type: 'neg', text: `${news.red} titular(es) con posible riesgo grave (legal, previsiones recortadas, solvencia…)` });
   }
 
-  let verdict;
-  if (confidence < 0.45 || (scores.valuation == null && scores.growth == null)) verdict = 'Sin datos suficientes';
-  else if (score <= M.veredictos.avoidMax) verdict = 'Evitar';
-  else if (scores.valuation != null && scores.valuation <= M.veredictos.expensiveValuationMax && score < M.veredictos.expensiveMaxScore) verdict = 'Cara';
-  else if (score >= M.veredictos.attractiveMin && (scores.valuation == null || scores.valuation >= M.veredictos.attractiveMinValuation)) verdict = 'Atractiva';
-  else verdict = 'Neutral';
-  if ((verdict === 'Atractiva' || verdict === 'Neutral') && news && news.red >= 1) verdict = 'Precaución';
+  // veredicto a partir de una puntuación (las mismas reglas para el análisis original y para el integrado con la contabilidad)
+  const decidir = (sc) => {
+    let v;
+    if (confidence < 0.45 || (scores.valuation == null && scores.growth == null)) v = 'Sin datos suficientes';
+    else if (sc <= M.veredictos.avoidMax) v = 'Evitar';
+    else if (scores.valuation != null && scores.valuation <= M.veredictos.expensiveValuationMax && sc < M.veredictos.expensiveMaxScore) v = 'Cara';
+    else if (sc >= M.veredictos.attractiveMin && (scores.valuation == null || scores.valuation >= M.veredictos.attractiveMinValuation)) v = 'Atractiva';
+    else v = 'Neutral';
+    if ((v === 'Atractiva' || v === 'Neutral') && news && news.red >= 1) v = 'Precaución';
+    return v;
+  };
+  let verdict = decidir(score);
+
+  // Información contable (señales del agente contable, verificadas en fuente oficial): influencia proporcional y acotada; el original se conserva en `integracion.original`
+  let confOut = confidence, scoreOut = score, integracion = null;
+  if (score != null && verdict !== 'Sin datos suficientes') {
+    try {
+      integracion = aplicarContable({ base: { verdict, score, confidence }, lectura: leerSenales(u.symbol), p: M.contable, prov: { netMargin: m.netMargin }, decidir });
+    } catch (e) { integracion = null; console.error(`Contabilidad ${u.symbol}: ${e.message}`); } // un fallo del puente nunca rompe el análisis
+    if (integracion?.estado === 'aplicado') {
+      verdict = integracion.integrado.verdict; scoreOut = integracion.integrado.score; confOut = integracion.integrado.confidence;
+      reasons.push(...razonesContables(integracion));
+    }
+  }
 
   return {
-    ...base, verdict, score: score == null ? null : Math.round(score), confidence: +confidence.toFixed(2),
+    ...base, verdict, score: scoreOut == null ? null : Math.round(scoreOut), confidence: +confOut.toFixed(2),
     scores: Object.fromEntries(Object.entries(scores).map(([k, v]) => [k, v == null ? null : Math.round(v)])),
     reasons, catalysts, headlines, redFlags: news?.red ?? 0, eventRisk, nextEarnings,
     insiders: insd ? { buys: insd.buys, sells: insd.sells, netPct: insd.netPct, recent: (insd.recent ?? []).slice(0, 5) } : null,
     dataAgeH: Math.round((Date.now() - f.fetchedAt) / 3600e3), source: f.source,
+    ...(integracion ? { integracion } : {}),
   };
 }
 

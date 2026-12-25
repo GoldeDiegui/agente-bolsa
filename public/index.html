@@ -764,7 +764,9 @@ function renderMacro(m) {
 async function loadMacro() { try { renderMacro(await (await fetch('/api/macro')).json()); } catch { /* se reintenta */ } }
 
 let ALL_AN = null; // análisis de todo el universo (se descarga solo cuando hace falta)
+let detailSeq = 0; // la ficha abierta en cada momento: las respuestas tardías de otra ficha no pueden pisarla
 async function openDetail(symbol) {
+  const seq = ++detailSeq;
   $('sheet').innerHTML = '<div style="color:var(--mut)">Cargando análisis…</div>'; $('modal').classList.add('open');
   try {
     let a;
@@ -773,15 +775,18 @@ async function openDetail(symbol) {
       if (!a) {
         ALL_AN ??= fetch(stateUrl().replace('state.json', 'analyses.json')).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).catch((e) => { ALL_AN = null; throw e; });
         a = (await ALL_AN)?.analyses?.[symbol];
+        if (seq !== detailSeq) return;
         if (!a) throw new Error('Todavía no hay análisis publicado de este valor (se actualiza en el próximo ciclo).');
       }
     }
-    else { const r = await fetch('/api/analysis/' + encodeURIComponent(symbol)); a = await r.json(); if (!r.ok) throw new Error(a.error); }
+    else { const r = await fetch('/api/analysis/' + encodeURIComponent(symbol)); a = await r.json(); if (seq !== detailSeq) return; if (!r.ok) throw new Error(a.error); }
+    if (seq !== detailSeq) return;
     const bars = Object.entries(NAMES).map(([k, n]) => { const v = a.scores?.[k]; return `<span>${n}</span><div class="bar"><i style="width:${v ?? 0}%;${v == null ? 'opacity:.2' : ''}"></i></div><b>${v ?? '–'}</b>`; }).join('');
     const rs = (t) => a.reasons.filter(x => x.type === t).map(x => `<li class="${t}">${esc(x.text)}</li>`).join('');
     $('sheet').innerHTML = `<button class="sec xbtn" id="xbtn">Cerrar</button><h3>${esc(a.name)} <small style="color:var(--mut)">${esc(a.symbol)}</small></h3>` +
       `<div style="color:var(--mut);font-size:12px">${esc(a.market)} · ${esc(a.sector)}</div>` +
-      `<div style="margin:10px 0">${vdBadge(a)} <span style="color:var(--mut);font-size:12px">confianza del modelo ${Math.round((a.confidence ?? 0) * 100)} % · datos de hace ${a.dataAgeH ?? '–'} h${a.source ? ' (' + esc(a.source) + ')' : ''}</span></div>` +
+      `<div style="margin:10px 0">${vdBadge(a)} <span style="color:var(--mut);font-size:12px">confianza del modelo ${Math.round((a.confidence ?? 0) * 100)} % · datos de hace ${a.dataAgeH ?? '–'} h${a.source ? ' (' + esc(a.source) + ')' : ''}</span>${ctbOriginalNote(a)}</div>` +
+      renderContable(a) +
       (a.score == null ? '<p>Aún no hay datos fundamentales suficientes de este valor.</p>' : `<h4>Puntuación por área</h4><div class="bars">${bars}</div>`) +
       (rs('pos') ? `<h4>A favor</h4><ul class="rs">${rs('pos')}</ul>` : '') +
       (rs('neg') ? `<h4>En contra</h4><ul class="rs">${rs('neg')}</ul>` : '') +
@@ -794,24 +799,50 @@ async function openDetail(symbol) {
       '<div id="ctbShadow"></div>' +
       `<p style="color:var(--mut);font-size:11px;margin-top:14px">Modelo orientativo basado en reglas y datos públicos (medianas del sector calculadas con el propio universo). No predice el futuro ni es asesoramiento financiero.</p>`;
     $('xbtn').onclick = closeDetail;
-    loadFin(symbol); loadPrice(symbol); loadShadow(symbol);
+    loadFin(symbol); loadPrice(symbol); loadShadow(symbol, seq);
   } catch (e) { $('sheet').innerHTML = `<button class="sec xbtn" id="xbtn">Cerrar</button><p class="down">No se pudo cargar el análisis: ${esc(e.message)}</p>`; $('xbtn').onclick = closeDetail; }
 }
-// Análisis contable complementario (EXPERIMENTAL · modo shadow). Solo lee la rama «contable-datos» (JSON público, sin claves); si no hay documento, no se muestra nada
+// ---- Análisis contable integrado: lo calcula el agente bursátil (analysis.js) a partir de las señales verificadas del agente contable; aquí solo se muestra ----
+const CTB_ESTADOS = { sin_informe: 'Sin informe contable para este valor', no_apto: 'Información contable no verificada o no apta', caducado: 'Informe contable caducado', obsoleto: 'Señales contables obsoletas', calidad_insuficiente: 'Calidad contable insuficiente' };
+function ctbOriginalNote(a) {
+  const i = a?.integracion; if (i?.estado !== 'aplicado' || (i.original.verdict === i.integrado.verdict && i.original.score === i.integrado.score)) return '';
+  return ` <span style="color:var(--mut);font-size:12px">· antes de la contabilidad: ${esc(i.original.verdict)} ${esc(i.original.score)}/100</span>`;
+}
+function renderContable(a) {
+  const i = a?.integracion; if (!i) return '';
+  const li = (cls, arr) => (arr?.length ? `<ul class="rs">${arr.map((x) => `<li class="${cls}">${x}</li>`).join('')}</ul>` : '');
+  if (i.estado !== 'aplicado') return `<details style="margin-top:12px"><summary style="cursor:pointer"><b>Análisis contable</b> <span style="color:var(--mut);font-size:12px">sin influencia en este valor</span></summary><p style="font-size:13px">${esc(CTB_ESTADOS[i.estado] ?? 'Sin información contable utilizable')}. ${esc(i.motivo ?? '')} No se usa ni se interpreta como una señal negativa.</p></details>`;
+  const ev = (u) => (u.evidencia ?? []).slice(0, 3).map((e) => `${esc(e.metrica)} ${esc(e.valor)}${e.unidad ? ' ' + esc(e.unidad) : ''} (${esc(e.periodo ?? '–')}, ${esc(e.fuente ?? '–')}, ${esc(e.estado ?? '–')})`).join(' · ');
+  const nota = (u) => `${esc(u.texto)} <span style="color:var(--mut);font-size:11px">[${esc(u.puntos > 0 ? '+' : '')}${esc(u.puntos)} pts · confianza ${esc(u.confianza)}${ev(u) ? ' · ' + ev(u) : ''}]</span>`;
+  const A = i.ajuste ?? {}, cambia = (i.cambios ?? []).filter((c) => !c.startsWith('Revisión'));
+  const o = i.original, g = i.integrado;
+  return `<details style="margin-top:12px" open><summary style="cursor:pointer"><b>Análisis contable</b> <span style="color:var(--mut);font-size:12px">integrado en la puntuación · ejercicio ${esc(i.ejercicio ?? '–')} · calidad ${esc(i.calidad ?? '–')}</span></summary>` +
+    `<p style="font-size:13px">Original: <b>${esc(o.verdict)} ${esc(o.score)}/100</b> (confianza ${Math.round(o.confidence * 100)} %) → con la contabilidad: <b>${esc(g.verdict)} ${esc(g.score)}/100</b> (confianza ${Math.round(g.confidence * 100)} %). Ajuste aplicado: ${esc((A.puntosAplicados ?? A.puntos) > 0 ? '+' : '')}${esc(A.puntosAplicados ?? A.puntos ?? 0)} pts.</p>` +
+    (cambia.length ? `<h4>Qué ha cambiado</h4>${li('info', cambia.map(esc))}` : '<p style="font-size:13px;color:var(--mut)">La contabilidad verificada no cambia la conclusión.</p>') +
+    ((i.usadas ?? []).some((u) => u.tipo === 'riesgo') ? `<h4>Riesgos detectados</h4>${li('neg', i.usadas.filter((u) => u.tipo === 'riesgo').map(nota))}` : '') +
+    ((i.usadas ?? []).some((u) => u.tipo === 'fortaleza') ? `<h4>Respaldo contable</h4>${li('pos', i.usadas.filter((u) => u.tipo === 'fortaleza').map(nota))}` : '') +
+    (i.contrastes?.length ? `<h4>Cifras contrastadas</h4>${li('info', i.contrastes.map((c) => `${esc(c.metrica)}: proveedor ${esc(c.proveedor)} % frente a contabilidad ${esc(c.contable)} % → ${esc(c.resultado)}`))}` : '') +
+    ((i.revisiones ?? []).length ? `<h4>A revisar (no puntúan)</h4>${li('info', i.revisiones.slice(0, 5).map((r) => `${esc(r.texto)} <span style="color:var(--mut);font-size:11px">[${esc(r.motivo ?? '')}]</span>`))}` : '') +
+    ((i.limitaciones ?? []).length ? `<h4>Datos sin verificar o limitaciones</h4>${li('info', i.limitaciones.map(esc))}` : '') +
+    `<p style="color:var(--mut);font-size:11px">Influencia acotada por el mandato y proporcional a la confianza y la calidad de los datos; las anomalías piden revisión, no penalizan. Las cifras provienen de la SEC verificada.</p></details>`;
+}
+// Comparación contable detallada (modo shadow: compara, no decide). Solo lee la rama «contable-datos» (JSON público, sin claves); si no hay documento, no se muestra nada
 // y la ficha queda exactamente como antes. No interviene en las decisiones de las carteras.
-async function loadShadow(sym) {
+async function loadShadow(sym, seq) {
   const box = $('ctbShadow'); if (!box || !STATIC) return;
   try {
     const repo = QS.get('repo') || `${location.hostname.split('.')[0]}/${location.pathname.split('/').filter(Boolean)[0]}`;
     const r = await fetch(`https://raw.githubusercontent.com/${repo}/contable-datos/shadow/${encodeURIComponent(sym)}.json?t=${Math.floor(Date.now() / 3600000)}`);
     if (!r.ok) return;
     const d = await r.json();
-    if (d?.esquema !== 'shadow-1' || $('ctbShadow') !== box) return;
+    if (d?.esquema !== 'shadow-1' || $('ctbShadow') !== box || (seq != null && seq !== detailSeq) || d.simbolo !== sym) return;
+    const edadDias = (Date.now() - Date.parse(d.generadoEn)) / 86400e3;
+    if (!(edadDias <= 7)) return; // comparación obsoleta: no se muestra como vigente
     const c = d.contable ?? {}, k = d.comparacion ?? {};
     const li = (cls, arr, f) => (arr?.length ? `<ul class="rs">${arr.map((x) => `<li class="${cls}">${esc(f(x))}</li>`).join('')}</ul>` : '');
     const sentido = { aumenta: 'aumentaría', disminuye: 'disminuiría', se_mantiene: 'se mantiene' }[k.confianza?.sentido] ?? '–';
     const estado = !c.disponible ? 'Sin informe contable para este valor.' : c.apto ? `Información contable verificada y apta (calidad ${esc(c.calidad?.nivel)}, ${esc(c.ejercicio)}).` : `NO APTA para decisiones: ${esc((c.motivosNoApto ?? []).join('; '))}`;
-    box.innerHTML = `<details style="margin-top:14px"><summary style="cursor:pointer"><b>Análisis contable complementario</b> <span class="vd sd" title="No interviene en las decisiones de las carteras">experimental</span></summary>` +
+    box.innerHTML = `<details style="margin-top:14px"><summary style="cursor:pointer"><b>Comparación contable detallada</b> <span class="vd sd" title="Este documento solo compara; la influencia efectiva está en el Análisis contable integrado">referencia</span></summary>` +
       `<p style="color:var(--mut);font-size:12px">${esc(d.aviso)}</p><p style="font-size:13px">${estado}</p>` +
       (c.apto && c.metricas?.length ? `<h4>Resumen financiero</h4><ul class="rs">${c.metricas.slice(0, 14).map((m) => `<li class="info">${esc(m.nombre)}: <b>${esc(m.texto)}</b> <span style="color:var(--mut)">(${esc(m.estado)}, ${esc(m.periodo)})</span></li>`).join('')}</ul>` : '') +
       (!c.apto && c.referenciaNoVerificada?.metricas?.length ? `<details><summary style="color:var(--mut);font-size:12px">Referencia no verificada (no usar como información fiable)</summary><p style="color:var(--mut);font-size:12px">${esc(c.referenciaNoVerificada.etiqueta)}</p>${li('info', c.referenciaNoVerificada.metricas, (m) => `${m.nombre}: ${m.texto}`)}</details>` : '') +

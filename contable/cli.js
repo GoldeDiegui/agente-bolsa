@@ -6,6 +6,8 @@ import { validarInforme } from './src/informe.js';
 import { verificarInforme, resumenValidacion, aMarkdown } from './src/validacion.js';
 import { generarShadow, leerShadow, listarShadow } from './shadow/ejecutar.js';
 import { validarShadow, textoShadow } from './shadow/shadow.js';
+import { generarSenales, listarSenales, leerSenales } from './integracion/ejecutar.js';
+import { validarSenales } from './integracion/senales.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { narrar } from './src/narrador/index.js';
@@ -38,13 +40,24 @@ async function main() {
     // node contable/cli.js shadow [SIM...] [--estado=<carpeta con site/analyses.json>]  → escribe SOLO en <dir>/shadow/ (modo experimental; no influye en decisiones)
     const r = generarShadow({ dir, dirEstado: opt.estado || process.env.CONTABLE_ESTADO || null, simbolos: pos, log: (m) => console.log(m) });
     console.log(JSON.stringify(r));
-    process.exitCode = r.estado === 'sin_original' ? 2 : r.errores.length ? 1 : 0;
+    process.exitCode = r.estado === 'sin_original' || r.estado === 'vacio' ? 2 : r.errores.length ? 1 : 0;
   } else if (cmd === 'validar-shadow') {
     let mal = 0; const l = listarShadow(dir);
     for (const d of l) { const v = validarShadow(d); if (!v.ok) { mal++; console.log(d.simbolo, v.errores.slice(0, 3)); } }
     console.log(mal ? `${mal} documento(s) shadow no válidos` : `todos los documentos shadow son válidos (${l.length})`); process.exitCode = mal ? 1 : 0;
   } else if (cmd === 'shadow-comparar') {
     const d = pos[0] && leerShadow(pos[0], dir); if (!d) { console.log('No hay documento shadow para ese símbolo.'); process.exitCode = 2; } else console.log(textoShadow(d));
+  } else if (cmd === 'senales') {
+    // node contable/cli.js senales [SIM...]  → escribe SOLO en <dir>/integracion/ (lo lee el agente bursátil; fail-closed)
+    const r = generarSenales({ dir, simbolos: pos, log: (m) => console.log(m) });
+    console.log(JSON.stringify(r));
+    process.exitCode = r.estado === 'vacio' ? 2 : r.errores.length ? 1 : 0;
+  } else if (cmd === 'validar-senales') {
+    let mal = 0; const l = listarSenales(dir);
+    for (const d of l) { const v = validarSenales(d); if (!v.ok) { mal++; console.log(d.simbolo, v.errores.slice(0, 3)); } }
+    console.log(mal ? `${mal} documento(s) de señales no válidos` : `todas las señales son válidas (${l.length})`); process.exitCode = mal ? 1 : l.length ? 0 : 2;
+  } else if (cmd === 'senales-ver') {
+    const d = pos[0] && leerSenales(pos[0], dir); if (!d) { console.log('No hay señales para ese símbolo.'); process.exitCode = 2; } else console.log(JSON.stringify(d, null, 2));
   } else if (cmd === 'validar-real') {
     // node contable/cli.js validar-real [SIM...] [--ref=referencias.json] [--md=salida.md]   (usa los informes ya generados en --dir)
     const refs = opt.ref ? JSON.parse(fs.readFileSync(opt.ref, 'utf8')) : null;
@@ -62,7 +75,7 @@ async function main() {
     if (faltanInfra.length) console.log(`::warning title=sin informe (infraestructura)::No hay informe de ${faltanInfra.join(', ')}: fallo de descarga, no de datos`);
     // salida 1 = errores de datos que bloquean la publicación; 2 = fallo de infraestructura (faltan informes), no concluyente; 0 = sin bloqueantes
     process.exitCode = r.bloqueantes.length ? 1 : faltanInfra.length ? 2 : 0;
-  } else { console.log('Uso: node contable/cli.js <actualizar|recalcular|informe SIM|narrar SIM|cobertura|validar|validar-real|shadow|validar-shadow|shadow-comparar SIM> [--dir= --estado= --forzar --max=N --minutos=N --narrar]'); process.exitCode = cmd ? 2 : 0; }
+  } else { console.log('Uso: node contable/cli.js <actualizar|recalcular|informe SIM|narrar SIM|cobertura|validar|validar-real|shadow|validar-shadow|shadow-comparar SIM|senales|validar-senales|senales-ver SIM> [--dir= --estado= --forzar --max=N --minutos=N --narrar]'); process.exitCode = cmd ? 2 : 0; }
 }
 async function narrarTodos(max) {
   const prov = elegirProveedor(); if (!prov?.disponible()) return console.log('Narrador IA no disponible: se mantienen los informes por reglas.');

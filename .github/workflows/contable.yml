@@ -199,7 +199,27 @@ jobs:
             console.log('DIAGNOSTICO-POSIBLES-ERRORES',JSON.stringify(e));"
           for s in JPM BAC CAT PG NVDA AAPL MSFT SAN.MC; do echo "=================== $s"; node contable/cli.js shadow-comparar $s; done
           echo "codigos: shadow=$S validar-shadow=$V"
-          if [ "$S" = "1" ] || [ "$V" != "0" ]; then echo "::error title=shadow con errores::shadow=$S validar-shadow=$V"; exit 1; fi
+          # una ejecución que no procesa nada (código 2) NO es un éxito
+          if [ "$S" != "0" ] || [ "$V" != "0" ]; then echo "::error title=shadow con errores::shadow=$S validar-shadow=$V"; exit 1; fi
+      - name: Integración (señales contables + análisis bursátil con y sin contabilidad sobre todo el universo)
+        env:
+          CONTABLE_DIR: ${{ runner.temp }}/contable-simulacion
+        run: |
+          set +e
+          node contable/cli.js senales; G=$?
+          node contable/cli.js validar-senales; V=$?
+          echo "RESUMEN-SENALES $(cat $CONTABLE_DIR/integracion/indice.json)"
+          # el agente bursátil lee las señales y se comparan análisis con y sin contabilidad (copias temporales; no escribe en el estado)
+          FUNDAMENTALS_FILE="$RUNNER_TEMP/estado/data/fundamentals.json" CONTABLE_DATOS_DIR="$CONTABLE_DIR" node contable/herramientas/integracion-universo.mjs --salida="$RUNNER_TEMP/integracion-universo.json"; I=$?
+          for f in site/analyses.json data/fundamentals.json data/state.json; do sha256sum "$RUNNER_TEMP/estado/$f"; done | diff -q - "$RUNNER_TEMP/estado-antes.txt" && echo "estado del agente bursátil intacto tras la integración"
+          echo "codigos: senales=$G validar-senales=$V integracion=$I"
+          if [ "$G" != "0" ] || [ "$V" != "0" ] || [ "$I" != "0" ]; then echo "::error title=integración con errores::senales=$G validar=$V integracion=$I"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integracion-universo
+          path: ${{ runner.temp }}/integracion-universo.json
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -273,6 +293,14 @@ jobs:
           # Los errores de datos o de cálculo (bloqueantes) impiden publicar en contable-datos; los avisos y las limitaciones conocidas no.
           node contable/cli.js validar-real
           node contable/cli.js cobertura
+
+      - name: Señales para el agente bursátil (rama contable-datos, carpeta integracion/)
+        env:
+          CONTABLE_DIR: ${{ github.workspace }}/datos-contable
+        run: |
+          # Interpretaciones del agente contable que el gestor LEE en cada ciclo. Fail-closed: si algo falla, no quedan señales antiguas (el gestor sigue sin contabilidad).
+          node contable/cli.js senales || echo "::warning title=señales con errores::código $?"
+          node contable/cli.js validar-senales || { echo "::warning title=señales inválidas::se eliminan para que el gestor no las use"; rm -rf "$CONTABLE_DIR/integracion"; }
 
       - name: Shadow (experimental; no bloquea ni influye en nada)
         env:

@@ -43,6 +43,7 @@ function entrySnapshot(order, market) {
   const spy = getQuote('SPY')?.price ?? null;
   return {
     t: order.t, price: order.price, score: a?.score ?? null, verdict: a?.verdict ?? null, scores: sc, confidence: a?.confidence ?? null,
+    contable: a?.integracion ? { estado: a.integracion.estado, original: a.integracion.original, ajuste: a.integracion.ajuste, usadas: (a.integracion.usadas ?? []).map((u) => ({ id: u.id, tipo: u.tipo, puntos: u.puntos, verificacion: u.verificacion })), revisiones: (a.integracion.revisiones ?? []).map((r) => r.id) } : null,
     reason: order.reason, by: order.by, mandate: `${M.nombre} v${M.version}`, regime: reg?.state ?? null, stress: st?.level ?? null, vix: st?.vix ?? null,
     stopPct: stopFor(order.symbol).stopPct, targetPct: takeProfitFor(order.symbol), spy,
   };

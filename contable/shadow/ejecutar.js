@@ -11,12 +11,20 @@ import { construirShadow, validarShadow, huella } from './shadow.js';
 
 const MAX_HISTORIAL = 60;
 
+export function originalDe(a) {
+  const o = a?.integracion?.original;
+  if (!o) return a;
+  const { integracion, ...resto } = a;
+  return { ...resto, verdict: o.verdict, score: o.score, confidence: o.confidence, reasons: (a.reasons ?? []).filter((r) => r.fuente !== 'contable') };
+}
 export function leerOriginales(dirEstado) {
   if (!dirEstado) return null;
   const an = leerJson(path.join(dirEstado, 'site', 'analyses.json'));
   if (!an?.analyses) return null;
   const fu = leerJson(path.join(dirEstado, 'data', 'fundamentals.json'));
-  return { analyses: an.analyses, actualizadoEn: an.updatedAt ? new Date(an.updatedAt).toISOString() : null, metricas: fu?.fundamentals ?? {} };
+  // Con la integración, analyses.json ya lleva la contabilidad aplicada: la comparación shadow debe partir del análisis ORIGINAL (antes de la contabilidad), si no sería circular.
+  const analyses = Object.fromEntries(Object.entries(an.analyses).map(([s, a]) => [s, originalDe(a)]));
+  return { analyses, actualizadoEn: an.updatedAt ? new Date(an.updatedAt).toISOString() : null, metricas: fu?.fundamentals ?? {} };
 }
 
 export const leerShadow = (simbolo, dir = DIR_POR_DEFECTO) => leerJson(path.join(dir, 'shadow', nombreFichero(simbolo)));
@@ -41,7 +49,8 @@ export function generarShadow({ dir = DIR_POR_DEFECTO, dirEstado = process.env.C
   const o = leerOriginales(dirEstado);
   if (!o) return { estado: 'sin_original', procesados: 0, errores: [], mensaje: 'no hay análisis original publicado (estado/site/analyses.json): nada que comparar' };
   const lista = (simbolos?.length ? simbolos : Object.keys(o.analyses)).filter((s) => o.analyses[s]);
-  const res = { estado: 'ok', procesados: 0, errores: [], historial: 0 };
+  const res = { estado: lista.length ? 'ok' : 'vacio', esperados: lista.length, procesados: 0, errores: [], historial: 0, purgados: 0 };
+  if (!lista.length) return { ...res, mensaje: 'no hay ningún valor que procesar: una ejecución sin procesar nada NO es un éxito' };
   for (const s of lista) {
     try {
       const informe = leerInforme(s, dir);
@@ -51,8 +60,14 @@ export function generarShadow({ dir = DIR_POR_DEFECTO, dirEstado = process.env.C
       escribirSiCambia(path.join(dir, 'shadow', nombreFichero(s)), doc);
       if (guardarHistorial(doc, dir, ahora)) res.historial++;
       res.procesados++;
-    } catch (e) { res.errores.push({ simbolo: s, error: e.message }); log(`${s}: ${e.message}`); }
+    } catch (e) {
+      res.errores.push({ simbolo: s, error: e.message }); log(`${s}: ${e.message}`);
+      // fail-closed: un documento anterior no debe sobrevivir a un fallo de generación (la web mostraría una comparación antigua como vigente)
+      try { fs.unlinkSync(path.join(dir, 'shadow', nombreFichero(s))); res.purgados++; } catch { /* no había */ }
+    }
   }
+  // ejecución completa: se eliminan los documentos de valores que ya no se procesan
+  if (!simbolos?.length) for (const d of listarShadow(dir)) if (!lista.includes(d.simbolo)) { try { fs.unlinkSync(path.join(dir, 'shadow', nombreFichero(d.simbolo))); res.purgados++; } catch { /* ya no existe */ } }
   escribirIndiceShadow(dir, o.actualizadoEn, ahora);
   return res;
 }

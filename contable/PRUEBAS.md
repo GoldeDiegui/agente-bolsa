@@ -62,3 +62,11 @@ El XML es una instancia sintética con la estructura real de BLK (cifras reales 
 - Pruebas sintéticas: 157 del agente contable (22 de shadow y de interfaz) y 40 del agente bursátil, estas últimas ejecutadas en una copia SIN `contable/` ni `.github/` (el agente funciona igual sin el módulo).
 - Simulación del universo (542 valores): shadow no modifica `site/analyses.json`, `data/fundamentals.json` ni `data/state.json` (hash antes y después), `validar-shadow` devuelve 0 y el diagnóstico `DIAGNOSTICO-CUESTIONA` detalla las causas.
 - Las pruebas sintéticas demuestran las reglas y el aislamiento; **no** demuestran que lo contable mejore las tesis.
+
+
+## Integración activa (25-dic-2026)
+
+- **Agente bursátil (`tests/contable-integracion.test.mjs`, 12)**: sin carpeta de señales el análisis es idéntico y sin rastro; señales ilegibles/de otro valor/de formato extraño se ignoran; proporcionalidad (confianza, calidad, topes, 25 % por señal); revisión sin puntos; no apto/caducado/obsoleto/calidad insuficiente no influyen ni penalizan; contraste de cifras; reglas de confianza; carteras (control sin contabilidad, perfiles distintos); validación del mandato; separación de responsabilidades (el puente solo lee, solo `analysis.js` lo usa). No importan nada de `contable/`.
+- **Agente contable (`senales.test.mjs`, 9)**: señales con evidencia completa, fail-closed, revisiones, contrato, ejecución que purga y falla en cerrado, lote vacío no es éxito, shadow parte del original (sin circularidad), contrato entre ambos agentes y aislamiento de imports.
+- **Interfaz (`shadow-ui.test.mjs`)**: sección integrada (escape, estados sin influencia) y carrera entre fichas con la función real extraída de la página.
+- **CI (`simulacion-diaria`)**: genera señales del universo, el agente bursátil analiza los 542 valores con y sin contabilidad (`integracion-universo.mjs`) y falla si algún valor sin informe apto cambia, si algún ajuste excede los topes, si `integracion.original` no coincide con el análisis sin contabilidad o si no se analiza ninguna empresa.
