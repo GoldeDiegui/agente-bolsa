@@ -77,3 +77,15 @@ Otras limitaciones vistas en la simulación: 1 empresa sin datos (REE.MC: Yahoo 
 - IBEX 35 no es apto (datos solo de Yahoo): sin cifras en la comparación.
 - No hay todavía evidencia de que la información contable mejore las tesis: solo puede medirse con tiempo y resultados reales.
 - La capa lee la rama `estado` y escribe solo en `contable-datos/shadow/`; si el agente bursátil cambia el formato de `analyses.json`, shadow deja de comparar (fail-closed).
+
+
+## Limitaciones de la integración activa
+
+- **Sin validación previa del efecto**: la influencia (±5 puntos, ±0,05 de confianza) es una hipótesis acotada; la cartera `sin-contable` permitirá medirla en 2027. Los perfiles de la prudente y la agresiva (7/3 y 3,5/5) son hipótesis, no resultados.
+- **Cambio de código a última hora**: el experimento 2027 se congela el 31-dic-2026; la integración cambia `analysis.js`, `rules.js`, `journal.js`, `mandato.js` y `carteras.json` y por tanto la huella del experimento. Disponer de pocos días de pruebas con datos reales aumenta el riesgo.
+- **Dependencia de la rama `contable-datos`**: se crea al fusionar el workflow; hasta entonces (y si falla la actualización diaria durante más de `contable.diasMax` días) el análisis es el original. Es un fallo seguro, pero la cartera de control y las demás serían idénticas en esos periodos, lo que diluye la comparación.
+- **IBEX 35 sin influencia** (sin fuente oficial); bancos/aseguradoras con pocos ratios aplicables.
+- **Periodos**: solo el margen neto de 12 meses es comparable con el proveedor; ROE, margen operativo y crecimientos del proveedor no se contrastan.
+- **Reglas de severidad** (alta/media) y fiabilidad (1/0,6/0) son criterios simples sin calibrar; una señal de baja confianza solo informa.
+- **Carteras ya abiertas**: sus posiciones no se modifican retroactivamente; solo cambian las decisiones futuras. La cartera de control `sin-contable` nace con capital inicial propio, no con el historial de las demás.
+- Los textos de las señales y razones son de reglas (sin IA); la IA no interviene en ninguna cifra.

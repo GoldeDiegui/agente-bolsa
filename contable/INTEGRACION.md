@@ -1,16 +1,43 @@
 # Integración con el agente bursátil
 
-## Estado actual: modo Shadow (experimental), sin influencia en decisiones
+## Estado actual: integración activa (fase 3, rama `contable-integracion`, PR #3 sin fusionar)
 
-El agente contable sigue **sin estar conectado a las decisiones**. Lo único activo es la capa Shadow (`SHADOW.md`): lee el análisis original publicado por el agente bursátil, genera una comparación con el informe contable y la guarda en `contable-datos/shadow/`; la ficha del valor puede mostrarla en una sección colapsada «Análisis contable complementario (experimental)». No se ha modificado ningún `.js` ni JSON de configuración de la raíz (la huella del experimento no cambia).
+El agente bursátil usa la información contable verificada para construir su análisis. Las decisiones siguen siendo exclusivamente suyas.
 
-### Cuándo tendría sentido pasar de Shadow a integración directa
-Solo si se cumplen **todas** estas condiciones, evaluadas con `shadow/indice.json` e `historial/` tras al menos un ciclo completo del experimento (2027) y decididas por el usuario:
-1. **Fiabilidad de datos**: ≥ 3 meses de ejecuciones diarias sin bloqueantes; cobertura de informes aptos suficiente en el universo que se invierte (hoy el IBEX no es apto: sin fuente oficial no habría información para esos valores); ratios bancarios resueltos si se invierte en financieras.
-2. **Valor demostrado**: los «posibles errores del original» revisados a mano resultan ser errores reales con frecuencia apreciable, y/o las señales «cuestiona» preceden de forma medible a malos resultados (o las «refuerza» a buenos) con una muestra suficiente y frente a un grupo de control, no por anécdotas.
-3. **Estabilidad del contrato**: sin cambios de esquema ni de umbrales durante el periodo de evaluación; los umbrales y tolerancias se fijan antes de mirar los resultados.
-4. **Reversibilidad**: la integración entra detrás de un interruptor (apagado por defecto), con la primera fase limitada a *vetar o rebajar* (nunca a elegir ni a aumentar posiciones) y con pruebas de no regresión con el módulo ausente.
-5. **Fecha**: no antes del cierre del experimento (31-dic-2027 según el protocolo) o con un nuevo experimento declarado, para no contaminar el actual.
+### Arquitectura y separación de responsabilidades
+
+| Nivel | Qué es | Quién lo produce | Dónde vive |
+|---|---|---|---|
+| 1. Datos originales | SEC (verificado) y Yahoo (proveedor) | agente contable | `contable-datos/crudos/` |
+| 2. Cálculos | ratios, TTM, tendencias, calidad | agente contable (código) | `contable-datos/informes/` |
+| 3. Interpretaciones | **señales** (riesgo / fortaleza / revisión) con evidencia trazable | agente contable (`contable/integracion/`) | `contable-datos/integracion/<SIM>.json` |
+| 4. Análisis y conclusiones | veredicto, puntuación, confianza, razones | agente bursátil (`analysis.js` vía `contable-puente.js`) | `estado/site/analyses.json` (campo `integracion`) |
+| 5. Decisiones | órdenes, pesos, riesgo, carteras | agente bursátil (`rules.js`, `portfolio.js`) | sin cambios de estructura |
+
+- El gestor (`gestor.yml`) **solo lee** la rama `contable-datos` (clon superficial sin credenciales de escritura). Sin la rama o con cualquier fallo, el análisis sale idéntico al original.
+- `contable-puente.js` es el único módulo del agente bursátil que conoce las señales; solo lee JSON (no importa código de `contable/`) y solo `analysis.js` lo usa. `rules.js`, `portfolio.js` y `carteras.js` no lo conocen: el agente contable no puede modificar posiciones, órdenes, pesos ni capital.
+- El análisis original **no se sobrescribe**: `analysis.integracion.original` guarda veredicto, puntuación y confianza sin contabilidad, y `integracion.integrado` los de después. Shadow compara siempre contra el original.
+
+### Mecanismo de influencia (proporcional, acotado, reversible)
+
+1. **Qué entra**: solo señales de informes *aptos* (fuente oficial verificada, calidad suficiente) y *vigentes*. La ausencia de informe, un informe no apto (todo el IBEX hoy), caducado u obsoleto (> `contable.diasMax` días) no aporta nada **y no penaliza**.
+2. **Magnitud base** de cada señal = severidad que ya calculó el agente contable (alta 1, media 0,5); no hay pesos por métrica. Dos reglas sobre la misma realidad cuentan una vez.
+3. **Factor de fiabilidad** (lo aplica el agente bursátil): confianza alta 1, media 0,6, baja 0 (se muestra, no puntúa); dato estimado ×0,3; calidad global alto 1, medio 0,75.
+4. **Puntos** = magnitud × factor × (tope / 4). Tope total por lado (`contable.puntosMaxRiesgo` / `puntosMaxFortaleza`, 5 por defecto sobre 100) y **ninguna señal aislada supera el 25 % del tope**.
+5. **Anomalías contables o de datos** → *revisión* (0 puntos): se muestran, no penalizan automáticamente. La evidencia no verificada en fuente oficial también queda en revisión.
+6. **Confianza** (±`contable.confianzaMax`, 0,05): sube solo si ≥ 2 señales verificadas de confianza alta respaldan el sesgo del veredicto, con calidad alta y sin riesgos; baja si lo contradicen o si el margen neto del proveedor difiere > 5 pp del contable de la misma base (últimos 12 meses). Tener más datos no sube la confianza.
+7. **Veredicto**: se recalcula con las mismas reglas sobre la puntuación integrada; «Sin datos suficientes» no se altera. Las razones contables (`fuente: 'contable'`) mejoran la tesis pero **no cuentan para abrir una compra** (`posReasons`).
+8. **Carteras**: el análisis contable es común; las consecuencias varían por mandato: `prudente` (riesgo 7 / fortaleza 3 puntos) y `agresiva` (3,5 / 5) —hipótesis a evaluar, no resultados—; el resto, 5/5. La cartera **`sin-contable`** (`contable.activo: false`) es el control para medir en 2027 si la integración mejora resultados.
+9. **Trazabilidad por decisión**: el motivo de la orden incluye la nota «contabilidad ±N pts (a→b)» cuando influyó, y el diario guarda `contable` (original, ajuste, señales usadas con puntos y verificación, revisiones).
+10. **Interruptor y marcha atrás**: `contable.activo: false` en `mandato.json` (o borrar `contable-datos/integracion/`) devuelve el análisis idéntico al original sin tocar nada más. Los resultados históricos no se modifican.
+
+Cada dato de una señal conserva: métrica, valor, unidad, moneda, periodo, fecha de publicación, fuente, fórmula, estado de verificación y confianza (`senales.js`, `evidencia[]`).
+
+### Qué NO está resuelto (ver `LIMITACIONES.md`)
+No hay evidencia previa de que la integración mejore los resultados; el mecanismo es una hipótesis razonada y acotada. Los umbrales y topes no están calibrados con histórico. El IBEX 35 queda sin influencia contable (solo Yahoo). Los ratios de bancos y aseguradoras no aplican (se declara «no aplica»).
+
+### Condiciones que se recomendaban antes de integrar (la decisión de integrar antes de cumplirlas es del usuario)
+Eran: (1) fiabilidad de datos ≥ 3 meses, (2) valor demostrado en Shadow, (3) contrato estable, (4) interruptor y primera fase limitada a rebajar, (5) fecha no anterior al cierre del experimento. Estado: (1)-(3) y (5) **no se cumplen**; (4) se cumple parcialmente (hay interruptor y topes, pero la influencia también puede sumar). Mitigación: topes bajos, cartera de control y trazabilidad para poder evaluar y revertir.
 
 ### Documento histórico: parche que se previó antes de la fase Shadow (NO aplicado)
 
