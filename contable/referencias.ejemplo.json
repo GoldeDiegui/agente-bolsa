@@ -1,0 +1,5 @@
+{
+  "_instrucciones": "Copia este fichero como referencias.json y rellena SOLO con cifras copiadas a mano de la memoria anual / 10-K (en la unidad de la moneda, no en millones). Los valores null se ignoran. tolPct = tolerancia en %.",
+  "AAPL": { "fin": "AAAA-MM-DD (cierre del ejercicio que miras)", "tolPct": 0.5, "valores": { "ingresos": null, "resultadoOperativo": null, "beneficioNeto": null, "flujoOperativo": null, "capex": null, "efectivo": null, "activos": null, "patrimonio": null, "margenOperativo": null, "roe": null } },
+  "SAN.MC": { "fin": "AAAA-MM-DD", "tolPct": 1.0, "valores": { "ingresos": null, "beneficioNeto": null, "activos": null, "patrimonio": null } }
+}
