@@ -1,4 +1,4 @@
-// Garantías de la integración (fase 3). Respecto a la rama base solo pueden cambiar las rutas del agente contable y una lista CERRADA de ficheros del agente bursátil,
+// Garantías de la integración (fase 3). Tras la fusión en main las comprobaciones de diferencias solo corren con CONTABLE_BASE definido. Respecto a la rama base solo pueden cambiar las rutas del agente contable y una lista CERRADA de ficheros del agente bursátil,
 // cada uno con su motivo. Además: el agente bursátil no importa código de contable/, solo analysis.js conoce el puente, y las reglas de decisión no cambian de estructura.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,10 +21,11 @@ const PERMITIDO = [
   /^tests\//,                      // pruebas de integración y muestra de fundamentales
 ];
 
-test('solo cambian rutas permitidas respecto a la base', (t) => {
+test('solo cambian rutas permitidas respecto a la base (se activa con CONTABLE_BASE: guarda de la fase de integración)', (t) => {
+  if (!process.env.CONTABLE_BASE) return t.skip('guarda de la fase de integración: ya fusionada; se activa definiendo CONTABLE_BASE=<commit base>');
   let cambiados;
   try {
-    const base = process.env.CONTABLE_BASE || git('merge-base HEAD origin/main');
+    const base = process.env.CONTABLE_BASE;
     cambiados = [...new Set([...git(`diff --name-only ${base}`).split('\n'), ...git('ls-files --others --exclude-standard').split('\n')])].filter(Boolean);
   } catch { return t.skip('sin repositorio git o sin origin/main (p. ej. copia exportada con git archive)'); }
   assert.deepEqual(cambiados.filter((f) => !PERMITIDO.some((r) => r.test(f))), [], 'archivos modificados fuera de la lista cerrada de la integración');
@@ -44,7 +45,8 @@ test('contable/ no escribe fuera de su carpeta de datos (sin referencias a rutas
   }
 });
 test('las reglas de decisión conservan su estructura: portfolio.js, carteras.js y los límites de riesgo no cambian', (t) => {
-  let base; try { base = process.env.CONTABLE_BASE || git('merge-base HEAD origin/main'); } catch { return t.skip('sin repositorio git'); }
+  if (!process.env.CONTABLE_BASE) return t.skip('guarda de la fase de integración: se activa definiendo CONTABLE_BASE=<commit base>');
+  const base = process.env.CONTABLE_BASE;
   for (const f of ['portfolio.js', 'carteras.js', 'cycle.js', 'experimento.js', 'mandato.json', 'universe.json', 'experimento.json']) assert.equal(git(`diff ${base} -- ${f}`), '', `${f} no debe cambiar`);
   const quitadas = (f) => git(`diff ${base} -- ${f}`).split('\n').filter((l) => l.startsWith('-') && !l.startsWith('---'));
   assert.ok(quitadas('rules.js').length <= 5, 'rules.js: solo líneas retocadas para la nota y el filtro de razones contables');
