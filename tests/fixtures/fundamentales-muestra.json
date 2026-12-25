@@ -1,0 +1,356 @@
+{
+"fundamentals": {
+"AAPL": {
+"fetchedAt": 0,
+"source": "yahoo",
+"m": {
+"pe": 36.59372,
+"forwardPe": 31.945704,
+"peg": 3.71,
+"ps": 10.250713,
+"pb": 43.791004,
+"evEbitda": 28.843,
+"revGrowth": 11.700000000000001,
+"epsGrowth": 14.099999999999998,
+"revGrowth3y": null,
+"epsGrowth3y": null,
+"netMargin": 27.604,
+"opMargin": 33.009997,
+"roe": 142.25699999999998,
+"debtToEquity": 0.84286,
+"currentRatio": 1.023,
+"beta": 1.071,
+"high52": 360.83,
+"low52": 243.42,
+"divYield": 0.33000002
+},
+"analysts": {
+"score": 0.84091,
+"buy": null,
+"hold": null,
+"sell": null,
+"total": 38,
+"targetMean": 350.33212,
+"recKey": "buy"
+},
+"earnings": {
+"surprises": [
+5.802512053929052,
+6.741068361841651,
+3.461587955218109,
+6.33518047027108
+],
+"beats": 4,
+"total": 4
+}
+},
+"MSFT": {
+"fetchedAt": 0,
+"source": "yahoo",
+"m": {
+"pe": 22.039665,
+"forwardPe": 17.429558,
+"peg": 1.36,
+"ps": 9.051749,
+"pb": 6.6657195,
+"evEbitda": 15.583,
+"revGrowth": 18.8,
+"epsGrowth": 32.300000000000004,
+"revGrowth3y": null,
+"epsGrowth3y": null,
+"netMargin": 41.169998,
+"opMargin": 47.104,
+"roe": 34.221000000000004,
+"debtToEquity": 0.28465,
+"currentRatio": 1.225,
+"beta": 1.057,
+"high52": 559.15,
+"low52": 349.2,
+"divYield": 0.9199999999999999
+},
+"analysts": {
+"score": 1.65517,
+"buy": null,
+"hold": null,
+"sell": null,
+"total": 54,
+"targetMean": 634.695,
+"recKey": "strong_buy"
+},
+"earnings": {
+"surprises": [
+3.585893677235669,
+11.808538492566147,
+4.851403216261539,
+5.692592838433292
+],
+"beats": 4,
+"total": 4
+}
+},
+"JPM": {
+"fetchedAt": 0,
+"source": "yahoo",
+"m": {
+"pe": 12.274749,
+"forwardPe": 11.398477,
+"peg": 1.44,
+"ps": 4.07434,
+"pb": 2.2119172,
+"evEbitda": null,
+"revGrowth": 10.2,
+"epsGrowth": 9.9,
+"revGrowth3y": null,
+"epsGrowth3y": null,
+"netMargin": 34.592,
+"opMargin": 44.787997000000004,
+"roe": 18.013,
+"debtToEquity": null,
+"currentRatio": null,
+"beta": 1.026,
+"high52": 366.5,
+"low52": 279.1,
+"divYield": 2.2399999999999998
+},
+"analysts": {
+"score": 1,
+"buy": null,
+"hold": null,
+"sell": null,
+"total": 24,
+"targetMean": 372.91666,
+"recKey": "buy"
+},
+"earnings": {
+"surprises": [
+-3.2419825465364003,
+5.862434008393133,
+7.7848223002079555,
+-3.9082167814026167
+],
+"beats": 2,
+"total": 4
+}
+},
+"CAT": {
+"fetchedAt": 0,
+"source": "yahoo",
+"m": {
+"pe": 22.262756,
+"forwardPe": 17.649378,
+"peg": 0.96,
+"ps": 3.3375669,
+"pb": 12.082623,
+"evEbitda": 16.951,
+"revGrowth": 17.299999999999997,
+"epsGrowth": 46.1,
+"revGrowth3y": null,
+"epsGrowth3y": null,
+"netMargin": 15.212,
+"opMargin": 18.761,
+"roe": 56.135000000000005,
+"debtToEquity": 2.10413,
+"currentRatio": 1.422,
+"beta": 1.654,
+"high52": 1073.46,
+"low52": 508.11,
+"divYield": 1.2
+},
+"analysts": {
+"score": 1.06897,
+"buy": null,
+"hold": null,
+"sell": null,
+"total": 26,
+"targetMean": 778.1835,
+"recKey": "buy"
+},
+"earnings": {
+"surprises": [
+2.367824655290573,
+31.82905144398798,
+19.29679492148806,
+9.506013280787434
+],
+"beats": 4,
+"total": 4
+}
+},
+"NVDA": {
+"fetchedAt": 0,
+"source": "yahoo",
+"m": {
+"pe": 14.802936,
+"forwardPe": 8.495749,
+"peg": 0.15,
+"ps": 9.36762,
+"pb": 12.743188,
+"evEbitda": 13.775,
+"revGrowth": 103.2,
+"epsGrowth": 107.69999999999999,
+"revGrowth3y": null,
+"epsGrowth3y": null,
+"netMargin": 62.535,
+"opMargin": 66.082,
+"roe": 117.364,
+"debtToEquity": 0.14517,
+"currentRatio": 4.084,
+"beta": 2.318,
+"high52": 243.37,
+"low52": 118.25,
+"divYield": 0.73
+},
+"analysts": {
+"score": 1.33846,
+"buy": null,
+"hold": null,
+"sell": null,
+"total": 58,
+"targetMean": 231.21103,
+"recKey": "buy"
+},
+"earnings": {
+"surprises": [
+8.279328344942385,
+6.162696723780924,
+5.535834212798619,
+5.32338179075756
+],
+"beats": 4,
+"total": 4
+}
+},
+"PG": {
+"fetchedAt": 0,
+"source": "yahoo",
+"m": {
+"pe": 25.879519,
+"forwardPe": 23.09631,
+"peg": 6.58,
+"ps": 4.5300136,
+"pb": 7.328244,
+"evEbitda": 16.935,
+"revGrowth": 4,
+"epsGrowth": 0.8,
+"revGrowth3y": null,
+"epsGrowth3y": null,
+"netMargin": 18.229,
+"opMargin": 24.884999999999998,
+"roe": 29.609,
+"debtToEquity": 0.70343,
+"currentRatio": 0.722,
+"beta": 0.334,
+"high52": 178.24,
+"low52": 137.62,
+"divYield": 2.52
+},
+"analysts": {
+"score": 0.96,
+"buy": null,
+"hold": null,
+"sell": null,
+"total": 23,
+"targetMean": 178.56522,
+"recKey": "buy"
+},
+"earnings": {
+"surprises": [
+5.66412544444973,
+1.5502389626252524,
+2.2199078092152327,
+1.2467350620674802
+],
+"beats": 4,
+"total": 4
+}
+},
+"KO": {
+"fetchedAt": 0,
+"source": "yahoo",
+"m": {
+"pe": 27.221407,
+"forwardPe": 26.268946,
+"peg": 2.55,
+"ps": 7.821603,
+"pb": 10.685507,
+"evEbitda": 24.577,
+"revGrowth": 7.3999999999999995,
+"epsGrowth": 8.3,
+"revGrowth3y": null,
+"epsGrowth3y": null,
+"netMargin": 28.654000000000003,
+"opMargin": 32.172,
+"roe": 40.592998,
+"debtToEquity": 1.07449,
+"currentRatio": 1.377,
+"beta": 0.262,
+"high52": 100.56,
+"low52": 67.27,
+"divYield": 2.2800000000000002
+},
+"analysts": {
+"score": 1.23077,
+"buy": null,
+"hold": null,
+"sell": null,
+"total": 25,
+"targetMean": 100.8,
+"recKey": "buy"
+},
+"earnings": {
+"surprises": [
+3.3022669739246986,
+4.049342987396079,
+5.8761249338274135,
+2.693036349793719
+],
+"beats": 4,
+"total": 4
+}
+},
+"XOM": {
+"fetchedAt": 0,
+"source": "yahoo",
+"m": {
+"pe": 15.085391,
+"forwardPe": 11.924512,
+"peg": 0.29,
+"ps": 1.5406674,
+"pb": 2.2504108,
+"evEbitda": 8.042,
+"revGrowth": 32.6,
+"epsGrowth": 111.4,
+"revGrowth3y": null,
+"epsGrowth3y": null,
+"netMargin": 10.463000000000001,
+"opMargin": 12.875,
+"roe": 15.528,
+"debtToEquity": 0.12568,
+"currentRatio": 1.193,
+"beta": 0.193,
+"high52": 188.5,
+"low52": 115.17,
+"divYield": 2.8299998
+},
+"analysts": {
+"score": 0.59259,
+"buy": null,
+"hold": null,
+"sell": null,
+"total": 23,
+"targetMean": 183.34782,
+"recKey": "buy"
+},
+"earnings": {
+"surprises": [
+4.907592035951323,
+-3.000107471471836,
+107.45858273031375,
+1.1223994985275159
+],
+"beats": 3,
+"total": 4
+}
+}
+}
+}

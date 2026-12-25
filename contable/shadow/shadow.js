@@ -12,7 +12,7 @@ import { tieneValor, diasEntre, aFecha } from '../src/modelo.js';
 import { pct, veces, numero, importe, dias as fdias } from '../src/formato.js';
 
 export const ESQUEMA = 'shadow-1';
-export const AVISO_MODO = 'MODO EXPERIMENTAL (shadow): este análisis enriquecido se genera solo para compararlo con el original y NO interviene en las decisiones reales de las carteras (compras, ventas, pesos ni reglas de riesgo).';
+export const AVISO_MODO = 'COMPARACIÓN DE REFERENCIA (shadow): contrasta la información contable con el análisis original del agente bursátil (antes de aplicar la contabilidad). Este documento solo compara y NO interviene en las decisiones. La influencia contable efectiva, acotada y trazable, está en el análisis integrado del agente bursátil.';
 
 // ---------- utilidades ----------
 const canon = (x) => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((c) => [c, v[c]])) : v));
@@ -49,14 +49,21 @@ const NUMERICAS = [
   ['roe', 'roe', 'roe', 'ROE', null, null, 'anual'], ['crecimientoIngresos', 'revGrowth', 'crecimientoIngresos', 'Crecimiento de ingresos', null, null, 'anual'], ['crecimientoBpa', 'epsGrowth', 'crecimientoBpa', 'Crecimiento del BPA', null, null, 'anual'],
 ];
 
-// ---------- sección contable ----------
-function seccionContable(informe, ahora) {
-  if (!informe) return { disponible: false, motivo: 'sin informe del agente contable para este valor', apto: false, vigente: false, motivosNoApto: ['sin informe contable'] };
-  const cal = informe.calidadDatos ?? {}, apt = cal.aptitudDecisionesInversion ?? { apta: false, motivos: ['informe sin indicador de aptitud'], aviso: 'NO USAR PARA DECISIONES DE INVERSIÓN' };
+// Aptitud de un informe para usarse en el análisis (compartida con la integración): apta según el agente contable Y vigente. Un informe no apto o caducado no aporta cifras.
+export function aptitud(informe, ahora) {
+  const cal = informe?.calidadDatos ?? {}, apt = cal.aptitudDecisionesInversion ?? { apta: false, motivos: ['informe sin indicador de aptitud'], aviso: 'NO USAR PARA DECISIONES DE INVERSIÓN' };
   const hasta = cal.vigenteHasta;
   const vigente = Boolean(hasta) && diasEntre(aFecha(ahora), hasta) >= 0;
   const apto = Boolean(apt.apta) && vigente;
   const motivosNoApto = apto ? [] : [...(apt.apta ? [] : apt.motivos ?? []), ...(vigente ? [] : [`informe caducado (vigente hasta ${hasta ?? 'desconocido'})`])];
+  return { apt, apto, vigente, hasta, motivosNoApto };
+}
+
+// ---------- sección contable ----------
+function seccionContable(informe, ahora) {
+  if (!informe) return { disponible: false, motivo: 'sin informe del agente contable para este valor', apto: false, vigente: false, motivosNoApto: ['sin informe contable'] };
+  const cal = informe.calidadDatos ?? {};
+  const { apt, apto, vigente, hasta, motivosNoApto } = aptitud(informe, ahora);
   const a0 = informe.calculos?.anual?.[0], m0 = a0?.metricas ?? {}, der = a0?.derivados ?? {}, moneda = informe.empresa?.moneda ?? 'USD';
   const ttm = informe.calculos?.ttm;
   const lista = [], ausentes = [];

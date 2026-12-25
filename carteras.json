@@ -4,7 +4,7 @@
     {
       "id": "prudente",
       "nombre": "Prudente",
-      "descripcion": "Compras más pequeñas, más efectivo y stops más ajustados",
+      "descripcion": "Compras más pequeñas, más efectivo y stops más ajustados; da más peso a los riesgos contables confirmados que a las fortalezas",
       "mandato": {
         "compras": {
           "entryPct": 5
@@ -17,13 +17,17 @@
           "maxPositionPct": 20,
           "overweightPct": 18,
           "targetWeightPct": 14
+        },
+        "contable": {
+          "puntosMaxRiesgo": 7,
+          "puntosMaxFortaleza": 3
         }
       }
     },
     {
       "id": "agresiva",
       "nombre": "Agresiva",
-      "descripcion": "Compras grandes, poco efectivo y stops más amplios",
+      "descripcion": "Compras grandes, poco efectivo y stops más amplios; tolera más los riesgos contables confirmados y da más peso a las fortalezas",
       "mandato": {
         "compras": {
           "entryPct": 12,
@@ -37,6 +41,10 @@
         "riesgo": {
           "stopMaxPct": 20,
           "takeProfitMinPct": 25
+        },
+        "contable": {
+          "puntosMaxRiesgo": 3.5,
+          "puntosMaxFortaleza": 5
         }
       }
     },
@@ -72,6 +80,16 @@
         },
         "aprendizaje": {
           "activo": true
+        }
+      }
+    },
+    {
+      "id": "sin-contable",
+      "nombre": "Sin contabilidad",
+      "descripcion": "Idéntica a la principal pero SIN la información del agente contable: cartera de control para medir si la integración mejora los resultados",
+      "mandato": {
+        "contable": {
+          "activo": false
         }
       }
     }

@@ -60,7 +60,10 @@ function inCooldown(symbol) {
 }
 // Estado de la tesis de una posición abierta (intacta / debilitada / rota), según el diario de tesis
 const thesisHealth = (symbol) => getJournalRaw().find((t) => t.symbol === symbol && t.status === 'open')?.thesis?.health?.status ?? null;
-const posReasons = (a) => (a?.reasons ?? []).filter((r) => r.type === 'pos').length;
+// las razones de origen contable mejoran la tesis pero NO cuentan para abrir una compra: la contabilidad no puede abrir sola una posición
+// nota para el motivo de la orden: qué influencia ha tenido la contabilidad (vacía si no ha cambiado nada)
+const cnota = (a) => { const i = a?.integracion; if (i?.estado !== 'aplicado' || (!i.ajuste.puntos && !i.ajuste.confianza)) return ''; return ` · contabilidad ${i.ajuste.puntos > 0 ? '+' : ''}${i.ajuste.puntos} pts (${i.original.score}→${i.integrado.score})${i.ajuste.confianza ? `, confianza ${i.ajuste.confianza > 0 ? '+' : ''}${i.ajuste.confianza}` : ''}`; };
+const posReasons = (a) => (a?.reasons ?? []).filter((r) => r.type === 'pos' && r.fuente !== 'contable').length;
 // Coste estimado de una rotación (vender la posición y comprar la candidata con el mismo importe), en % de la posición:
 // comisiones, divisa, impuesto sobre transacciones financieras y deslizamiento de las dos patas
 function rotationCostPct(w, c) {
@@ -152,7 +155,7 @@ export function autonomousReview() {
     const a = analyze(p.symbol);
     if (!a || a.score == null || a.confidence < MIN_CONFIDENCE()) continue;
     if (a.verdict === 'Evitar') {
-      tryOrder({ symbol: p.symbol, side: 'sell', shares: p.shares, reason: `Tesis rota (${a.score}/100): ${worst(a) || 'puntuación baja'}` },
+      tryOrder({ symbol: p.symbol, side: 'sell', shares: p.shares, reason: `Tesis rota (${a.score}/100): ${worst(a) || 'puntuación baja'}${cnota(a)}` },
         `Vendo todo ${p.symbol}: su tesis se ha deteriorado (${a.score}/100; ${worst(a, 1) || 'puntuación baja'}).`);
     } else if (a.verdict === 'Cara' && p.pnlPct >= M.ventas.expensiveGainPct && p.shares >= 2 && !partialCooling(getOrders(), p.symbol, Date.now(), M.ventas.partialCooldownDays)) {
       const n = partialShares(p, Math.floor(p.shares / 2), getSummary().equity);
@@ -206,7 +209,7 @@ export function autonomousReview() {
     const shares = Math.floor(budget / c.price);
     if (shares < 1 || shares * c.price < (s.equity * M.compras.minOrderPct) / 100) break; // no merece la pena una compra minúscula
     const why = c.a
-      ? `Tesis ${c.a.score}/100 (valoración ${c.a.scores.valuation ?? '–'}, crecimiento ${c.a.scores.growth ?? '–'}): ${thesisLine(c.a, 3)}`
+      ? `Tesis ${c.a.score}/100 (valoración ${c.a.scores.valuation ?? '–'}, crecimiento ${c.a.scores.growth ?? '–'}): ${thesisLine(c.a, 3)}${cnota(c.a)}`
       : `Sin datos fundamentales: diversificación en ${c.sector} por tendencia ${pct(c.trend)}`;
     const ok = tryOrder(
       { symbol: c.symbol, side: 'buy', shares, reason: `${why} · ${c.sector} con peso ${(sectorW[c.sector] ?? 0).toFixed(1)}%` },
@@ -263,7 +266,7 @@ export function autonomousReview() {
         const budget = Math.min((s2.equity * ENTRY_PCT() * (0.6 + 0.8 * conviction) * regimeGate(c.q.market, c.a.score).mult * sizeFactor(c.q.symbol)) / 100, room);
         const shares = Math.floor(budget / c.q.price);
         if (shares >= 1) tryOrder(
-          { symbol: c.q.symbol, side: 'buy', shares, reason: `Rotación desde ${w.p.symbol} (${w.a.score}/100 → ${c.a.score}/100): ${thesisLine(c.a, 3)} · ${c.q.sector}` },
+          { symbol: c.q.symbol, side: 'buy', shares, reason: `Rotación desde ${w.p.symbol} (${w.a.score}/100 → ${c.a.score}/100): ${thesisLine(c.a, 3)}${cnota(c.a)} · ${c.q.sector}` },
           `Compro ${shares} de ${c.q.symbol} (${c.q.sector}): tesis ${c.a.score}/100 — ${thesisLine(c.a, 2)}.`
         );
       }

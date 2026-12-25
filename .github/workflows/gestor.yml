@@ -69,6 +69,23 @@ jobs:
             if [ -f seed/state.json ]; then cp seed/state.json estado/data/state.json; echo "Cartera inicial importada de seed/state.json"; fi
           fi
 
+      - name: Recuperar señales contables (rama contable-datos, solo lectura; opcional)
+        if: steps.puerta.outputs.go == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # El agente contable publica sus señales en la rama contable-datos. Aquí solo se LEEN (nunca se escribe en esa rama).
+          # Si la rama no existe o la descarga falla, el ciclo sigue exactamente igual que sin contabilidad (sin influencia contable).
+          REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          if git ls-remote --exit-code --heads "$REMOTE" contable-datos >/dev/null 2>&1 && git clone --quiet --depth 1 --branch contable-datos "$REMOTE" "$RUNNER_TEMP/contable-datos"; then
+            git -C "$RUNNER_TEMP/contable-datos" remote remove origin
+            echo "CONTABLE_DATOS_DIR=$RUNNER_TEMP/contable-datos" >> "$GITHUB_ENV"
+            cat "$RUNNER_TEMP/contable-datos/integracion/indice.json" 2>/dev/null || echo "contable-datos sin carpeta integracion/: sin influencia contable"
+          else
+            echo "::warning title=sin señales contables::no se pudo leer la rama contable-datos; el análisis se hace sin información contable"
+          fi
+
       - name: Ejecutar el ciclo
         if: steps.puerta.outputs.go == 'true'
         env:
