@@ -181,3 +181,23 @@ test('separación de responsabilidades: solo analysis.js usa el puente, el puent
   assert.deepEqual([...puente.matchAll(/^import .* from '([^']+)'/gm)].map((m) => m[1]).sort(), ['node:fs', 'node:path'], 'el puente no importa ningún módulo de carteras ni de órdenes');
   assert.match(fs.readFileSync(path.join(raiz, 'rules.js'), 'utf8'), /r\.fuente !== 'contable'/, 'una razón contable no cuenta para abrir una compra');
 });
+
+test('cambiar de veredicto exige ≥2 señales verificadas e independientes: una métrica aislada no abre ni cierra posiciones', () => {
+  const decidir = (x) => (x >= 66 ? 'Atractiva' : x <= 38 ? 'Evitar' : 'Neutral');
+  const run = (verdict, score, senales) => P.aplicarContable({ base: { verdict, score, confidence: 0.8 }, lectura: { doc: doc('X', senales) }, p: { ...M.contable, puntosMaxRiesgo: 15, puntosMaxFortaleza: 15 }, decidir });
+  const f = (id, dimension) => sen(id, 'fortaleza', { dimension, grupo: id, severidad: 'alta', unidades: 1 });
+  const r = (id, dimension) => sen(id, 'riesgo', { dimension, grupo: id, severidad: 'alta', unidades: 1 });
+  // una sola fortaleza (+3,75) llevaría 63 → 66,75 (Atractiva): se frena
+  let x = run('Neutral', 63, [f('a', 'caja')]);
+  assert.equal(x.integrado.verdict, 'Neutral'); assert.ok(x.integrado.score <= 66); assert.ok(x.cambios.some((c) => /no basta/.test(c)));
+  // dos fortalezas de dimensiones distintas sí pueden
+  x = run('Neutral', 63, [f('a', 'caja'), f('b', 'solvencia')]); assert.equal(x.integrado.verdict, 'Atractiva');
+  // dos de la misma dimensión no son independientes
+  x = run('Neutral', 63, [f('a', 'caja'), f('b', 'caja')]); assert.equal(x.integrado.verdict, 'Neutral');
+  // un solo riesgo no empuja a «Evitar» (que vende la posición); dos independientes sí
+  x = run('Neutral', 40, [r('a', 'solvencia')]); assert.equal(x.integrado.verdict, 'Neutral'); assert.ok(x.integrado.score >= 39);
+  x = run('Neutral', 40, [r('a', 'solvencia'), r('b', 'caja')]); assert.equal(x.integrado.verdict, 'Evitar');
+  // sin puntos no hay cambio de veredicto por redondeo
+  x = run('Neutral', 65.6, []); assert.equal(x.integrado.verdict, 'Neutral'); assert.equal(x.integrado.score, orig(65.6));
+});
+const orig = (v) => Math.round(v);

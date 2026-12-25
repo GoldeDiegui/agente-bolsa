@@ -100,17 +100,28 @@ export function aplicarContable({ base, lectura, p, prov = null, decidir, ahora 
   else if (discrepa) dConf = -p.confianzaMax;
 
   const puntos = +(fortaleza - riesgo).toFixed(2);
-  const score2 = clamp(Math.round(base.score + puntos), 0, 100);
+  // Cambiar de veredicto (abrir compras, vender, recortar) exige ≥2 señales verificadas e independientes (dimensiones distintas) en esa dirección:
+  // una métrica contable aislada nunca determina una operación. Si no las hay, el ajuste se acota para que el veredicto no cambie.
+  const dims = (t) => new Set(usadas.filter((u) => u.tipo === t).map((u) => u.dimension)).size;
+  const bruto = clamp(base.score + puntos, 0, 100);
+  let efectivo = bruto, frenado = false;
+  if (decidir(bruto) !== base.verdict && dims(puntos < 0 ? 'riesgo' : 'fortaleza') < 2) {
+    frenado = true;
+    for (let t = 0.9; t >= 0; t -= 0.1) { efectivo = clamp(base.score + puntos * t, 0, 100); if (decidir(efectivo) === base.verdict) break; }
+    if (decidir(efectivo) !== base.verdict) efectivo = base.score;
+  }
+  const score2 = Math.round(efectivo);
   const conf2 = +clamp(base.confidence + dConf, 0, 1).toFixed(2);
-  const verdict2 = decidir(score2);
+  const verdict2 = decidir(efectivo);
   const integrado = { verdict: verdict2, score: score2, confidence: conf2 };
   const cambios = [];
+  if (frenado) cambios.push('El veredicto no cambia: una sola señal contable independiente no basta para cambiarlo');
   if (verdict2 !== orig.verdict) cambios.push(`Veredicto: ${orig.verdict} → ${verdict2}`);
-  if (score2 !== orig.score) cambios.push(`Puntuación: ${orig.score} → ${score2} (${sg(puntos)})`);
+  if (score2 !== orig.score) cambios.push(`Puntuación: ${orig.score} → ${score2} (${sg(score2 - orig.score)})`);
   if (conf2 !== orig.confidence) cambios.push(`Confianza: ${orig.confidence} → ${conf2}`);
   for (const r of revisiones.filter((x) => x.dimension !== 'datos')) cambios.push(`Revisión: ${r.texto}`);
   const resumen = usadas.length || revisiones.length || contrastes.length ? null : 'La contabilidad verificada no aporta señales relevantes: el análisis no cambia.';
-  return { estado: 'aplicado', motivo: resumen, ...info, original: orig, integrado, ajuste: { puntos, riesgo: +(-riesgo).toFixed(2), fortaleza: +fortaleza.toFixed(2), confianza: +dConf.toFixed(3) }, usadas, revisiones, contrastes, cambios };
+  return { estado: 'aplicado', motivo: resumen, ...info, original: orig, integrado, ajuste: { puntos, puntosAplicados: +(score2 - orig.score).toFixed(2), riesgo: +(-riesgo).toFixed(2), fortaleza: +fortaleza.toFixed(2), confianza: +dConf.toFixed(3) }, usadas, revisiones, contrastes, cambios };
 }
 
 // Razones que se añaden al análisis (marcadas como contables). Nunca cuentan como «razones positivas» para abrir una compra (ver rules.js).

@@ -32,6 +32,7 @@ const GRUPO = {
   'apalancamiento-alto': 'apalancamiento', 'cobertura-intereses-baja': 'cobertura', 'roic-bajo': 'roic', 'roic-alto': 'roic', 'roe-bajo': 'roe', 'roe-alto': 'roe', 'roe-deterioro': 'roe-tend', 'roe-mejora': 'roe-tend', 'margen-deterioro': 'margen-tend', 'margen-mejora': 'margen-tend',
 };
 const UNIDAD = { crecimientoIngresos: 'fracción', margenBruto: 'fracción', margenOperativo: 'fracción', margenEbitda: 'fracción', margenNeto: 'fracción', roe: 'fracción', roa: 'fracción', roic: 'fracción', devengos: 'fracción', variacionAcciones: 'fracción', conversionCaja: 'veces', conversionFcf: 'veces', ndEbitda: 'veces', coberturaIntereses: 'veces', ratioCorriente: 'veces', deudaNeta: 'importe', patrimonioNeto: 'importe' };
+const DATOS = new Set(['datos-desactualizados', 'fuentes-discrepan', 'historico-corto', 'balance-descuadrado', 'balance-no-concluyente', 'deuda-inconsistente', 'signos-incoherentes', 'reexpresion-cifras']); // incertidumbre sobre el propio dato
 const MAGNITUD = { alta: 1, media: 0.5 };
 const peor = (a, b) => (a === 'baja' || b === 'baja' ? 'baja' : a === 'media' || b === 'media' ? 'media' : 'alta');
 
@@ -57,9 +58,10 @@ export function construirSenales(informe, { ahora = Date.now() } = {}) {
   const alta = (x) => ({ confianza: x.confianza ?? 'baja', estado: x.estado ?? 'calculado' });
   for (const a of ev.anomalias ?? []) {
     const cat = a.categoria, sev = a.severidad;
-    const revision = cat === 'datos' || cat === 'contable' || !MAGNITUD[sev];
-    lista.push({ id: a.id, tipo: revision ? 'revision' : 'riesgo', dimension: DIMENSION[a.id] ?? cat, grupo: GRUPO[a.id] ?? a.id, severidad: sev, unidades: revision ? 0 : MAGNITUD[sev], ...alta(a), texto: `${a.titulo}${a.detalle ? `: ${a.detalle}` : ''}`,
-      motivoRevision: revision ? (cat === 'datos' ? 'incertidumbre sobre el propio dato: se revisa, no puntúa' : cat === 'contable' ? 'anomalía contable: requiere revisión, no una penalización automática' : 'severidad baja') : null,
+    const esDato = cat === 'datos' || DATOS.has(a.id);
+    const revision = esDato || cat === 'contable' || !MAGNITUD[sev];
+    lista.push({ id: a.id, tipo: revision ? 'revision' : 'riesgo', dimension: esDato ? 'datos' : (DIMENSION[a.id] ?? cat), grupo: GRUPO[a.id] ?? a.id, severidad: sev, unidades: revision ? 0 : MAGNITUD[sev], ...alta(a), texto: `${a.titulo}${a.detalle ? `: ${a.detalle}` : ''}`,
+      motivoRevision: revision ? (esDato ? 'incertidumbre sobre el propio dato: se revisa, no puntúa' : cat === 'contable' ? 'anomalía contable: requiere revisión, no una penalización automática' : 'severidad baja') : null,
       evidencia: (a.evidencia ?? []).map((e) => evidencia(informe, e, a0, moneda)) });
   }
   for (const d of ev.debilidades ?? []) {

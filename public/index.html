@@ -817,7 +817,7 @@ function renderContable(a) {
   const A = i.ajuste ?? {}, cambia = (i.cambios ?? []).filter((c) => !c.startsWith('Revisión'));
   const o = i.original, g = i.integrado;
   return `<details style="margin-top:12px" open><summary style="cursor:pointer"><b>Análisis contable</b> <span style="color:var(--mut);font-size:12px">integrado en la puntuación · ejercicio ${esc(i.ejercicio ?? '–')} · calidad ${esc(i.calidad ?? '–')}</span></summary>` +
-    `<p style="font-size:13px">Original: <b>${esc(o.verdict)} ${esc(o.score)}/100</b> (confianza ${Math.round(o.confidence * 100)} %) → con la contabilidad: <b>${esc(g.verdict)} ${esc(g.score)}/100</b> (confianza ${Math.round(g.confidence * 100)} %). Ajuste: ${esc(A.puntos > 0 ? '+' : '')}${esc(A.puntos ?? 0)} pts.</p>` +
+    `<p style="font-size:13px">Original: <b>${esc(o.verdict)} ${esc(o.score)}/100</b> (confianza ${Math.round(o.confidence * 100)} %) → con la contabilidad: <b>${esc(g.verdict)} ${esc(g.score)}/100</b> (confianza ${Math.round(g.confidence * 100)} %). Ajuste aplicado: ${esc((A.puntosAplicados ?? A.puntos) > 0 ? '+' : '')}${esc(A.puntosAplicados ?? A.puntos ?? 0)} pts.</p>` +
     (cambia.length ? `<h4>Qué ha cambiado</h4>${li('info', cambia.map(esc))}` : '<p style="font-size:13px;color:var(--mut)">La contabilidad verificada no cambia la conclusión.</p>') +
     ((i.usadas ?? []).some((u) => u.tipo === 'riesgo') ? `<h4>Riesgos detectados</h4>${li('neg', i.usadas.filter((u) => u.tipo === 'riesgo').map(nota))}` : '') +
     ((i.usadas ?? []).some((u) => u.tipo === 'fortaleza') ? `<h4>Respaldo contable</h4>${li('pos', i.usadas.filter((u) => u.tipo === 'fortaleza').map(nota))}` : '') +

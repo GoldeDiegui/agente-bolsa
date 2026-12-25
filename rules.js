@@ -62,7 +62,7 @@ function inCooldown(symbol) {
 const thesisHealth = (symbol) => getJournalRaw().find((t) => t.symbol === symbol && t.status === 'open')?.thesis?.health?.status ?? null;
 // las razones de origen contable mejoran la tesis pero NO cuentan para abrir una compra: la contabilidad no puede abrir sola una posición
 // nota para el motivo de la orden: qué influencia ha tenido la contabilidad (vacía si no ha cambiado nada)
-const cnota = (a) => { const i = a?.integracion; if (i?.estado !== 'aplicado' || (!i.ajuste.puntos && !i.ajuste.confianza)) return ''; return ` · contabilidad ${i.ajuste.puntos > 0 ? '+' : ''}${i.ajuste.puntos} pts (${i.original.score}→${i.integrado.score})${i.ajuste.confianza ? `, confianza ${i.ajuste.confianza > 0 ? '+' : ''}${i.ajuste.confianza}` : ''}`; };
+const cnota = (a) => { const i = a?.integracion; if (i?.estado !== 'aplicado' || (!i.ajuste.puntosAplicados && !i.ajuste.confianza)) return ''; return ` · contabilidad ${i.ajuste.puntosAplicados > 0 ? '+' : ''}${i.ajuste.puntosAplicados} pts (${i.original.score}→${i.integrado.score})${i.ajuste.confianza ? `, confianza ${i.ajuste.confianza > 0 ? '+' : ''}${i.ajuste.confianza}` : ''}`; };
 const posReasons = (a) => (a?.reasons ?? []).filter((r) => r.type === 'pos' && r.fuente !== 'contable').length;
 // Coste estimado de una rotación (vender la posición y comprar la candidata con el mismo importe), en % de la posición:
 // comisiones, divisa, impuesto sobre transacciones financieras y deslizamiento de las dos patas
