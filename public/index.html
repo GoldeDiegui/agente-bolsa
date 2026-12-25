@@ -799,7 +799,7 @@ async function openDetail(symbol) {
       '<div id="ctbShadow"></div>' +
       `<p style="color:var(--mut);font-size:11px;margin-top:14px">Modelo orientativo basado en reglas y datos públicos (medianas del sector calculadas con el propio universo). No predice el futuro ni es asesoramiento financiero.</p>`;
     $('xbtn').onclick = closeDetail;
-    loadFin(symbol); loadPrice(symbol); loadShadow(symbol, seq);
+    loadFin(symbol); loadPrice(symbol); loadShadow(symbol, seq, a);
   } catch (e) { $('sheet').innerHTML = `<button class="sec xbtn" id="xbtn">Cerrar</button><p class="down">No se pudo cargar el análisis: ${esc(e.message)}</p>`; $('xbtn').onclick = closeDetail; }
 }
 // ---- Análisis contable integrado: lo calcula el agente bursátil (analysis.js) a partir de las señales verificadas del agente contable; aquí solo se muestra ----
@@ -828,7 +828,7 @@ function renderContable(a) {
 }
 // Comparación contable detallada (modo shadow: compara, no decide). Solo lee la rama «contable-datos» (JSON público, sin claves); si no hay documento, no se muestra nada
 // y la ficha queda exactamente como antes. No interviene en las decisiones de las carteras.
-async function loadShadow(sym, seq) {
+async function loadShadow(sym, seq, actual) {
   const box = $('ctbShadow'); if (!box || !STATIC) return;
   try {
     const repo = QS.get('repo') || `${location.hostname.split('.')[0]}/${location.pathname.split('/').filter(Boolean)[0]}`;
@@ -839,11 +839,14 @@ async function loadShadow(sym, seq) {
     const edadDias = (Date.now() - Date.parse(d.generadoEn)) / 86400e3;
     if (!(edadDias <= 7)) return; // comparación obsoleta: no se muestra como vigente
     const c = d.contable ?? {}, k = d.comparacion ?? {};
+    // sincronización: la comparación se generó con el análisis original de otro momento; se avisa en lugar de mostrar dos «originales» distintos
+    const oa = actual?.integracion?.original, od = d.original;
+    const desfase = oa && od && (oa.verdict !== od.verdict || oa.score !== od.score) ? `<p style="color:var(--amb,#b7791f);font-size:12px">Esta comparación se calculó con un análisis anterior (original ${esc(od.verdict)} ${esc(od.score)}/100; ahora ${esc(oa.verdict)} ${esc(oa.score)}/100). Se actualiza en la próxima ejecución diaria; el análisis integrado de arriba es el vigente.</p>` : '';
     const li = (cls, arr, f) => (arr?.length ? `<ul class="rs">${arr.map((x) => `<li class="${cls}">${esc(f(x))}</li>`).join('')}</ul>` : '');
     const sentido = { aumenta: 'aumentaría', disminuye: 'disminuiría', se_mantiene: 'se mantiene' }[k.confianza?.sentido] ?? '–';
     const estado = !c.disponible ? 'Sin informe contable para este valor.' : c.apto ? `Información contable verificada y apta (calidad ${esc(c.calidad?.nivel)}, ${esc(c.ejercicio)}).` : `NO APTA para decisiones: ${esc((c.motivosNoApto ?? []).join('; '))}`;
     box.innerHTML = `<details style="margin-top:14px"><summary style="cursor:pointer"><b>Comparación contable detallada</b> <span class="vd sd" title="Este documento solo compara; la influencia efectiva está en el Análisis contable integrado">referencia</span></summary>` +
-      `<p style="color:var(--mut);font-size:12px">${esc(d.aviso)}</p><p style="font-size:13px">${estado}</p>` +
+      `<p style="color:var(--mut);font-size:12px">${esc(d.aviso)}</p>${desfase}<p style="font-size:13px">${estado}</p>` +
       (c.apto && c.metricas?.length ? `<h4>Resumen financiero</h4><ul class="rs">${c.metricas.slice(0, 14).map((m) => `<li class="info">${esc(m.nombre)}: <b>${esc(m.texto)}</b> <span style="color:var(--mut)">(${esc(m.estado)}, ${esc(m.periodo)})</span></li>`).join('')}</ul>` : '') +
       (!c.apto && c.referenciaNoVerificada?.metricas?.length ? `<details><summary style="color:var(--mut);font-size:12px">Referencia no verificada (no usar como información fiable)</summary><p style="color:var(--mut);font-size:12px">${esc(c.referenciaNoVerificada.etiqueta)}</p>${li('info', c.referenciaNoVerificada.metricas, (m) => `${m.nombre}: ${m.texto}`)}</details>` : '') +
       (c.riesgos?.length || c.debilidades?.length ? `<h4>Riesgos contables</h4>${li('neg', [...(c.riesgos ?? []).map((x) => `${x.titulo}${x.detalle ? ': ' + x.detalle : ''}`), ...(c.debilidades ?? []).map((x) => x.texto)], (x) => x)}` : '') +

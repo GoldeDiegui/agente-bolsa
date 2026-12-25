@@ -92,3 +92,7 @@ Criterio sugerido para dar por buena la fase: 0 chequeos fallidos en las empresa
 
 ## Qué ocurre con Shadow al fusionar
 El trabajo `datos` ejecuta un paso adicional «Shadow» tras generar los informes: lee la rama `estado` (solo lectura), escribe en `contable-datos/shadow/` y, si `validar-shadow` falla, borra esa carpeta antes de guardar. No bloquea la actualización de datos contables. La web carga estos archivos de forma perezosa y los muestra como sección experimental plegada. No hay ninguna clave en el frontend.
+
+
+## Estado tras la fusión (25-dic-2026)
+Fusionado en `main` (PR #1, #2 y #3). Primera ejecución real del workflow «Agente contable» en `main`: 540 informes, 377 aptos (SEC), 540 documentos de señales y 542 de Shadow publicados en `contable-datos`; REE.MC sin datos de Yahoo (conocido). El gestor leyó la rama y publicó análisis con `integracion` en 376 valores aptos. Para forzar una actualización: Actions → «Agente contable» → Run workflow. Para apagar la influencia sin tocar código: `contable.activo: false` en `mandato.json` (la cartera `sin-contable` ya lo tiene).

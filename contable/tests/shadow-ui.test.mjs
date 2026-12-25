@@ -10,7 +10,7 @@ import { construirShadow } from '../shadow/shadow.js';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const html = fs.readFileSync(path.join(RAIZ, 'public', 'index.html'), 'utf8');
-const m = html.match(/async function loadShadow\(sym, seq\) \{[\s\S]*?\n\}\n/);
+const m = html.match(/async function loadShadow\(sym, seq, actual\) \{[\s\S]*?\n\}\n/);
 
 function ejecutar({ respuesta, estatico = true, detailSeq = 1 }) {
   const box = { innerHTML: '' };
@@ -25,7 +25,7 @@ const doc = (extra = {}) => { const d = JSON.parse(JSON.stringify(construirShado
 test('la función existe y la web solo añade líneas (no elimina funcionalidad)', () => {
   assert.ok(m, 'loadShadow presente');
   assert.match(html, /<div id="ctbShadow"><\/div>/);
-  assert.match(html, /loadFin\(symbol\); loadPrice\(symbol\); loadShadow\(symbol, seq\);/);
+  assert.match(html, /loadFin\(symbol\); loadPrice\(symbol\); loadShadow\(symbol, seq, a\);/);
 });
 test('sin documento (404) o fuera del modo estático: no muestra nada', async () => {
   const c = ejecutar({ respuesta: { ok: false } }); await c.loadShadow('X', 1); assert.equal(c.box.innerHTML, '');
@@ -88,4 +88,12 @@ test('carrera: una ficha lenta no pisa a la que se abrió después', async () =>
   assert.match(sheet.innerHTML, /NB/);
   liberar({ ok: true, json: async () => ({ analyses: { A: an('A') } }) }); await a;
   assert.match(sheet.innerHTML, /NB/, 'la respuesta tardía de A no debe sustituir a B'); assert.doesNotMatch(sheet.innerHTML, /NA/);
+});
+
+test('sincronización: si el original de la comparación no coincide con el vigente se avisa, y si coincide no', async () => {
+  const d = doc(); d.simbolo = 'X';
+  const run = async (actual) => { const c = ejecutar({ respuesta: { ok: true, json: async () => d } }); await c.loadShadow('X', 1, actual); return c.box.innerHTML; };
+  assert.match(await run({ integracion: { original: { verdict: 'Atractiva', score: 80 } } }), /se calculó con un análisis anterior/);
+  assert.doesNotMatch(await run({ integracion: { original: { verdict: d.original.verdict, score: d.original.score } } }), /análisis anterior/);
+  assert.doesNotMatch(await run(undefined), /análisis anterior/);
 });

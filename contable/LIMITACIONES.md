@@ -89,3 +89,5 @@ Otras limitaciones vistas en la simulación: 1 empresa sin datos (REE.MC: Yahoo 
 - **Reglas de severidad** (alta/media) y fiabilidad (1/0,6/0) son criterios simples sin calibrar; una señal de baja confianza solo informa.
 - **Carteras ya abiertas**: sus posiciones no se modifican retroactivamente; solo cambian las decisiones futuras. La cartera de control `sin-contable` nace con capital inicial propio, no con el historial de las demás.
 - Los textos de las señales y razones son de reglas (sin IA); la IA no interviene en ninguna cifra.
+- **Sincronización Shadow / análisis integrado**: Shadow se genera una vez al día; el análisis integrado, en cada ciclo. Si el original cambió entre ambos, la ficha lo avisa («se calculó con un análisis anterior»); no hay contradicción silenciosa, pero la comparación detallada puede ir hasta 24 h por detrás.
+- **Verificado solo en CI y en una ejecución real del gestor en modo datos**: la interfaz se ha probado con una réplica de las funciones de la página, no en un navegador.

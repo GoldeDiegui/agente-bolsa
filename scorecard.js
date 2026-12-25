@@ -54,7 +54,7 @@ function defaultRows(now) {
     if (u.symbol === 'SPY') continue;
     const a = analyze(u.symbol);
     if (!a || a.score == null || a.confidence < 0.5) continue;
-    const row = { s: u.symbol, m: u.market === 'IBEX 35' ? 'ES' : 'US', v: a.verdict, sc: a.score, c: a.scores };
+    const row = { s: u.symbol, m: u.market === 'IBEX 35' ? 'ES' : 'US', v: a.verdict, sc: a.score, c: a.scores, ...(a.integracion?.original ? { so: a.integracion.original.score, vo: a.integracion.original.verdict } : {}) }; // so/vo: puntuación y veredicto ORIGINALES (antes de la contabilidad), para comparar después con los resultados reales
     (a.verdict === 'Neutral' ? neutral : rows).push(row);
   }
   neutral.sort((x, y) => hash(x.s + week) - hash(y.s + week));

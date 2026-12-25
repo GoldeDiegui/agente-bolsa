@@ -302,3 +302,6 @@ Las operaciones anteriores a este módulo reciben una tesis parcial reconstruida
 ## Pruebas y comprobación automática
 - `npm test` (o `node --test "tests/*.test.mjs"`) ejecuta las pruebas de la carpeta `tests/`: mandato y carteras, costes de operar, órdenes iniciales, experimento (alfa, congelación, contaminación), calibración congelada/continua y el ciclo reinicio → copia → restauración. No necesitan red ni datos reales.
 - El flujo **Comprobar** de GitHub Actions se ejecuta solo al subir ficheros: revisa la sintaxis de todos los `.js`, que los `.json` de configuración sean válidos y que pasen las pruebas. Si sale en rojo no afecta a la cartera: solo avisa de que lo último que subiste tiene un problema.
+
+## Agente contable (integrado)
+El agente contable (`contable/`) obtiene cuentas oficiales de la SEC (verificadas) y datos de Yahoo (solo de proveedor, nunca «verificados»), calcula ratios, tendencias y anomalías y publica informes, señales y una comparación (Shadow) en la rama `contable-datos` cada día. El gestor las lee (solo lectura) y `analysis.js` las aplica de forma proporcional y acotada, conservando el análisis original; la cartera `sin-contable` es el control. Arquitectura, mecanismo de influencia y limitaciones: [`contable/INTEGRACION.md`](contable/INTEGRACION.md), [`contable/LIMITACIONES.md`](contable/LIMITACIONES.md).

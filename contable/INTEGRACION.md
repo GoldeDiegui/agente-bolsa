@@ -1,6 +1,6 @@
 # Integración con el agente bursátil
 
-## Estado actual: integración activa (fase 3, rama `contable-integracion`, PR #3 sin fusionar)
+## Estado actual: integración activa y fusionada en `main` (25-dic-2026)
 
 El agente bursátil usa la información contable verificada para construir su análisis. Las decisiones siguen siendo exclusivamente suyas.
 
@@ -33,10 +33,16 @@ El agente bursátil usa la información contable verificada para construir su an
 
 Cada dato de una señal conserva: métrica, valor, unidad, moneda, periodo, fecha de publicación, fuente, fórmula, estado de verificación y confianza (`senales.js`, `evidencia[]`).
 
+### Funcionamiento diario (automático)
+1. `contable.yml` (04:17 UTC, y a mano con *Run workflow*): descarga SEC/Yahoo, calcula ratios, tendencias y anomalías, genera informes, **señales** y **Shadow**, valida todo y publica en la rama `contable-datos` (`informes/`, `integracion/`, `shadow/`). Si algo no valida, esa parte no se publica (los errores bloqueantes impiden publicar).
+2. `gestor.yml` (cada 5 min en horario de mercado): clona `contable-datos` en solo lectura, `analysis.js` aplica las señales vigentes (≤ `contable.diasMax` días) y publica `site/analyses.json` con `integracion` (original e integrado). Las carteras (incluida `sin-contable`) deciden con su mandato.
+3. Web: la ficha muestra el análisis contable integrado (desde `analyses.json`) y la comparación detallada Shadow (desde `contable-datos`, con aviso si se calculó con otro original).
+4. Registro histórico: `integracion.original` en cada análisis, `contable` en el diario de cada operación, `so`/`vo` (puntuación y veredicto originales) en el cuaderno semanal `scorecard`, e historial de 60 comparaciones por valor en `contable-datos/shadow/historial/`.
+
 ### Qué NO está resuelto (ver `LIMITACIONES.md`)
 No hay evidencia previa de que la integración mejore los resultados; el mecanismo es una hipótesis razonada y acotada. Los umbrales y topes no están calibrados con histórico. El IBEX 35 queda sin influencia contable (solo Yahoo). Los ratios de bancos y aseguradoras no aplican (se declara «no aplica»).
 
-### Condiciones que se recomendaban antes de integrar (la decisión de integrar antes de cumplirlas es del usuario)
+### Condiciones que se recomendaban antes de integrar (el usuario decidió expresamente integrar antes de cumplirlas, el 25-dic-2026, para empezar a acumular datos reales; los parámetros se calibrarán con ellos)
 Eran: (1) fiabilidad de datos ≥ 3 meses, (2) valor demostrado en Shadow, (3) contrato estable, (4) interruptor y primera fase limitada a rebajar, (5) fecha no anterior al cierre del experimento. Estado: (1)-(3) y (5) **no se cumplen**; (4) se cumple parcialmente (hay interruptor y topes, pero la influencia también puede sumar). Mitigación: topes bajos, cartera de control y trazabilidad para poder evaluar y revertir.
 
 ### Documento histórico: parche que se previó antes de la fase Shadow (NO aplicado)
