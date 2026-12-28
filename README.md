@@ -49,7 +49,7 @@ El gestor no compra "por tendencia": valora cada empresa con datos públicos y d
 
 El gestor puede trabajar solo en los servidores gratuitos de GitHub Actions. No hay servidor propio: cada pocos minutos GitHub ejecuta una pasada (`cycle.js`), guarda el estado en la rama `estado` y la web (GitHub Pages) lo muestra en solo lectura.
 
-- **Horario de bolsa (lunes a viernes, hora local de cada bolsa):** Madrid 9:00-17:30 y Nueva York 9:30-16:00 (15:30-22:00 en Madrid). Cada 5 min se actualizan precios, se ejecutan órdenes límite, se aplica stop-loss/toma de beneficios y se revisa la tesis para comprar o vender. Con ambos mercados cerrados la ejecución termina en segundos.
+- **Horario de bolsa (lunes a viernes, hora local de cada bolsa):** Madrid 9:00-17:30 y Nueva York 9:30-16:00 (15:30-22:00 en Madrid). En la nube, una vez por hora (minuto 17, de 9:17 a 23:17 hora de Madrid, lunes a viernes) se actualizan precios, se ejecutan órdenes límite, se aplica stop-loss/toma de beneficios y se revisa la tesis para comprar o vender. Con ambos mercados cerrados la ejecución termina en segundos.
 - **Fuera de horario:** cada 3 horas se descargan fundamentales y noticias (sin operar). Las decisiones de un valor cuyo mercado está cerrado esperan a la siguiente sesión.
 - **Festivos:** no hay calendario; si en horario de mercado el precio no tiene cotización de hoy o lleva más de 45 min sin moverse, no se opera con ese valor.
 - Estas reglas valen también en local. `ENFORCE_MARKET_HOURS=0` las desactiva (útil para probar a cualquier hora).
@@ -115,7 +115,7 @@ La *guidance* oficial de las empresas (lo que la directiva prevé ingresar o gan
 
 Cada ciclo de GitHub Actions es un proceso nuevo, así que los precios se guardan en `data/prices.json` (rama `estado`, junto a la cartera).
 - Ciclo de datos (cada 3 h): refresca los 542 valores (tope de 200 s).
-- Ciclo de operar (cada 5 min): cartera, órdenes pendientes y candidatos primero, más un lote de 120 valores de fondo (`PRICE_BATCH_TRADE`); el resto conserva su último precio.
+- Ciclo de operar (una vez por hora en la nube): cartera, órdenes pendientes y candidatos primero, más un lote de 120 valores de fondo (`PRICE_BATCH_TRADE`); el resto conserva su último precio.
 - Un precio guardado nunca se usa para operar si lleva más de 45 min sin actualizarse (los de cartera y candidatos se refrescan en cada ciclo).
 - La web publica además `analyses.json` con el análisis de todos los valores; se descarga solo al abrir un valor que no esté en `state.json`.
 
