@@ -33,7 +33,7 @@ function pasos(src) {
 const paso = (nombre) => { const p = pasos(GESTOR).find((x) => x.nombre === nombre); assert.ok(p, `no existe el paso «${nombre}»`); return p.texto; };
 
 const TRADE = crons(GESTOR).find((c) => c.cron.startsWith('23 7-21'));
-const DATOS = crons(GESTOR).find((c) => !c.timezone);
+const DATOS = crons(GESTOR).find((c) => c.cron.startsWith('41 */3'));
 
 test('programación: trade una vez por hora (minuto 23, 7-21 UTC, lun-vie) y datos cada 3 horas', () => {
   const lista = crons(GESTOR);
@@ -54,7 +54,7 @@ function elegirModo(env) {
 
 test('el cron horario entra SIEMPRE en trade y el de 3 horas en datos (también si GitHub añade la zona horaria al texto)', () => {
   assert.equal(elegirModo({ SCHEDULE: TRADE.cron }).modo, 'trade');
-  assert.equal(elegirModo({ SCHEDULE: `${TRADE.cron} Europe/Madrid` }).modo, 'trade');
+  assert.equal(elegirModo({ SCHEDULE: `${TRADE.cron} UTC` }).modo, 'trade');
   assert.equal(elegirModo({ SCHEDULE: DATOS.cron }).modo, 'datos');
   assert.equal(elegirModo({ SCHEDULE: `${DATOS.cron} UTC` }).modo, 'datos');
   // cada cron declarado en el fichero tiene un modo asignado (no puede quedar ninguno sin mapear)
