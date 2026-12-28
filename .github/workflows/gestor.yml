@@ -1,17 +1,16 @@
 # El gestor de cartera trabaja solo, sin que tu ordenador esté encendido.
-#  - Lunes a viernes, una vez por hora (minuto 17, de 09:17 a 23:17 hora de Madrid, con cambio de hora automático):
+#  - Lunes a viernes, una vez por hora (minuto 23, de 09:23 a 23:23 hora de Madrid, con cambio de hora automático):
 #    si hay un mercado abierto (Nueva York o Madrid), hace una pasada completa (precios, órdenes límite, stop-loss,
 #    revisión por tesis, compras y ventas). Si no hay mercado abierto, termina enseguida (gate.js).
-#    GitHub retrasa y a veces descarta los cron muy frecuentes (el de cada 5 minutos solo generaba unas 10 ejecuciones al día):
-#    por eso se pide una sola ejecución por hora, en un minuto poco cargado (no el 00).
+#    Se usa el minuto 23 para reducir la exposición a los retrasos de GitHub al principio de cada hora.
 #  - Cada 3 horas, todos los días: descarga datos fundamentales y noticias (sin operar).
 # El estado (cartera, historial, análisis) se guarda en la rama "estado" y la web lo lee de ahí.
 name: Gestor de cartera
 
 on:
   schedule:
-    # TRADE: minuto 17 de cada hora, de 9 a 23 hora de Madrid, lunes a viernes (zona horaria IANA: GitHub aplica el horario de verano)
-    - cron: '17 9-23 * * 1-5'
+    # TRADE: minuto 23 de cada hora, de 9 a 23 hora de Madrid, lunes a viernes.
+    - cron: '23 9-23 * * 1-5'
       timezone: 'Europe/Madrid'
     # DATOS: cada 3 horas, todos los días (UTC)
     - cron: '41 */3 * * *'
@@ -55,13 +54,21 @@ jobs:
           else
             echo "Cron que ha lanzado la ejecución: «$SCHEDULE»"
             case "$SCHEDULE" in
-              '17 9-23 * * 1-5'*) M="trade" ;;
+              '23 9-23 * * 1-5'*) M="trade" ;;
               '41 */3 * * *'*)    M="datos" ;;
               *) echo "::error title=Programación no reconocida::El cron «$SCHEDULE» no está asociado a ningún modo. Revisa «Elegir modo» en gestor.yml."; exit 1 ;;
             esac
           fi
           echo "Modo elegido: ${M:-datos}"
           echo "modo=${M:-datos}" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Diagnóstico de programación del gestor"
+            echo "- Evento: $EVENT"
+            echo "- Cron recibido: ${SCHEDULE:-no aplica (ejecución manual)}"
+            echo "- Modo seleccionado: ${M:-datos}"
+            echo "- Hora UTC: $(date -u -Is)"
+            echo "- Hora Madrid: $(TZ=Europe/Madrid date -Is)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Comprobar si hay mercado abierto
         id: puerta
