@@ -35,10 +35,10 @@ const paso = (nombre) => { const p = pasos(GESTOR).find((x) => x.nombre === nomb
 const TRADE = crons(GESTOR).find((c) => c.timezone);
 const DATOS = crons(GESTOR).find((c) => !c.timezone);
 
-test('programación: trade una vez por hora (minuto 17, 9-23, lun-vie, Europe/Madrid) y datos cada 3 horas', () => {
+test('programación: trade una vez por hora (minuto 23, 9-23, lun-vie, Europe/Madrid) y datos cada 3 horas', () => {
   const lista = crons(GESTOR);
   assert.equal(lista.length, 2, 'solo dos programaciones');
-  assert.deepEqual(TRADE, { cron: '17 9-23 * * 1-5', timezone: 'Europe/Madrid' });
+  assert.deepEqual(TRADE, { cron: '23 9-23 * * 1-5', timezone: 'Europe/Madrid' });
   assert.deepEqual(DATOS, { cron: '41 */3 * * *', timezone: null });
 });
 
