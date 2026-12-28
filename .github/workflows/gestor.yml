@@ -1,17 +1,16 @@
 # El gestor de cartera trabaja solo, sin que tu ordenador esté encendido.
-#  - Lunes a viernes, una vez por hora (minuto 23, de 09:23 a 23:23 hora de Madrid, con cambio de hora automático):
+#  - Lunes a viernes, una vez por hora (minuto 23, cada hora en UTC entre 07:23 y 21:23; gate.js filtra el horario real de los mercados):
 #    si hay un mercado abierto (Nueva York o Madrid), hace una pasada completa (precios, órdenes límite, stop-loss,
 #    revisión por tesis, compras y ventas). Si no hay mercado abierto, termina enseguida (gate.js).
-#    Se usa el minuto 23 para reducir la exposición a los retrasos de GitHub al principio de cada hora.
+#    Se usa UTC explícito para evitar depender de la conversión horaria del scheduler; gate.js comprueba los mercados y el horario de verano.
 #  - Cada 3 horas, todos los días: descarga datos fundamentales y noticias (sin operar).
 # El estado (cartera, historial, análisis) se guarda en la rama "estado" y la web lo lee de ahí.
 name: Gestor de cartera
 
 on:
   schedule:
-    # TRADE: minuto 23 de cada hora, de 9 a 23 hora de Madrid, lunes a viernes.
-    - cron: '23 9-23 * * 1-5'
-      timezone: 'Europe/Madrid'
+    # TRADE: minuto 23 de cada hora, de 07:23 a 21:23 UTC, lunes a viernes. Cubre la sesión Madrid/Nueva York todo el año; gate.js filtra los mercados cerrados.
+    - cron: '23 7-21 * * 1-5'
     # DATOS: cada 3 horas, todos los días (UTC)
     - cron: '41 */3 * * *'
   workflow_dispatch:
@@ -54,7 +53,7 @@ jobs:
           else
             echo "Cron que ha lanzado la ejecución: «$SCHEDULE»"
             case "$SCHEDULE" in
-              '23 9-23 * * 1-5'*) M="trade" ;;
+              '23 7-21 * * 1-5'*) M="trade" ;;
               '41 */3 * * *'*)    M="datos" ;;
               *) echo "::error title=Programación no reconocida::El cron «$SCHEDULE» no está asociado a ningún modo. Revisa «Elegir modo» en gestor.yml."; exit 1 ;;
             esac
