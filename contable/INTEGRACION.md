@@ -35,7 +35,7 @@ Cada dato de una señal conserva: métrica, valor, unidad, moneda, periodo, fech
 
 ### Funcionamiento diario (automático)
 1. `contable.yml` (04:17 UTC, y a mano con *Run workflow*): descarga SEC/Yahoo, calcula ratios, tendencias y anomalías, genera informes, **señales** y **Shadow**, valida todo y publica en la rama `contable-datos` (`informes/`, `integracion/`, `shadow/`). Si algo no valida, esa parte no se publica (los errores bloqueantes impiden publicar).
-2. `gestor.yml` (cada 5 min en horario de mercado): clona `contable-datos` en solo lectura, `analysis.js` aplica las señales vigentes (≤ `contable.diasMax` días) y publica `site/analyses.json` con `integracion` (original e integrado). Las carteras (incluida `sin-contable`) deciden con su mandato.
+2. `gestor.yml` (cada hora en horario de mercado, minuto 17; y en cada ejecución de datos): clona `contable-datos` en solo lectura, `analysis.js` aplica las señales vigentes (≤ `contable.diasMax` días) y publica `site/analyses.json` con `integracion` (original e integrado). Las carteras (incluida `sin-contable`) deciden con su mandato.
 3. Web: la ficha muestra el análisis contable integrado (desde `analyses.json`) y la comparación detallada Shadow (desde `contable-datos`, con aviso si se calculó con otro original).
 4. Registro histórico: `integracion.original` en cada análisis, `contable` en el diario de cada operación, `so`/`vo` (puntuación y veredicto originales) en el cuaderno semanal `scorecard`, e historial de 60 comparaciones por valor en `contable-datos/shadow/historial/`.
 
