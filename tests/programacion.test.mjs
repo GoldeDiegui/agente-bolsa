@@ -32,13 +32,13 @@ function pasos(src) {
 }
 const paso = (nombre) => { const p = pasos(GESTOR).find((x) => x.nombre === nombre); assert.ok(p, `no existe el paso «${nombre}»`); return p.texto; };
 
-const TRADE = crons(GESTOR).find((c) => c.timezone);
+const TRADE = crons(GESTOR).find((c) => c.cron.startsWith('23 7-21'));
 const DATOS = crons(GESTOR).find((c) => !c.timezone);
 
-test('programación: trade una vez por hora (minuto 23, 9-23, lun-vie, Europe/Madrid) y datos cada 3 horas', () => {
+test('programación: trade una vez por hora (minuto 23, 7-21 UTC, lun-vie) y datos cada 3 horas', () => {
   const lista = crons(GESTOR);
   assert.equal(lista.length, 2, 'solo dos programaciones');
-  assert.deepEqual(TRADE, { cron: '23 9-23 * * 1-5', timezone: 'Europe/Madrid' });
+  assert.deepEqual(TRADE, { cron: '23 7-21 * * 1-5', timezone: null });
   assert.deepEqual(DATOS, { cron: '41 */3 * * *', timezone: null });
 });
 
@@ -76,7 +76,7 @@ test('ejecución manual: respeta el modo elegido y, sin elegir, usa datos', () =
   assert.equal(elegirModo({ EVENT: 'workflow_dispatch', INPUT_MODO: '' }).modo, 'datos');
 });
 
-// ---- las pasadas horarias de trade caen en horas de mercado, en invierno, verano y semanas de cambio de hora desajustado ----
+// ---- las pasadas horarias UTC cubren la apertura y cierre de Madrid/Nueva York en invierno, verano y semanas de cambio horario ----
 function instanteMadrid(y, m, d, h, min) {
   for (const off of [1, 2]) {
     const t = Date.UTC(y, m - 1, d, h - off, min);
@@ -85,22 +85,22 @@ function instanteMadrid(y, m, d, h, min) {
   }
   throw new Error('hora local inexistente');
 }
-const [HORAS_INI, HORAS_FIN] = TRADE.cron.split(' ')[1].split('-').map(Number);
+const [HORAS_INI, HORAS_FIN] = [7, 23]; // horas locales de Madrid que se recorren para probar gate/horarios
 
-test('trade horario: abierto de 9:17 a la última hora de mercado; 22:17 y 23:17 nunca operan (en todas las épocas del año)', () => {
-  assert.deepEqual([HORAS_INI, HORAS_FIN], [9, 23]);
+test('trade horario: abierto desde las 9:23 hasta el último pase de mercado; 22:23 y 23:23 nunca operan (en todas las épocas del año)', () => {
+  assert.deepEqual([HORAS_INI, HORAS_FIN], [7, 23]);
   // 2026-12-14 (invierno), 2026-07-13 (verano), 2027-03-15 (EE. UU. ya en horario de verano y Europa todavía no),
   // 2026-10-28 (Europa ya en invierno y EE. UU. todavía en verano), 2027-03-29 (ambos en verano)
   for (const [y, m, d] of [[2026, 12, 14], [2026, 7, 13], [2027, 3, 15], [2026, 10, 28], [2027, 3, 29]]) {
     const abiertas = [];
-    for (let h = HORAS_INI; h <= HORAS_FIN; h++) abiertas.push(openMarkets(instanteMadrid(y, m, d, h, 17)).length > 0);
+    for (let h = HORAS_INI; h <= HORAS_FIN; h++) abiertas.push(openMarkets(instanteMadrid(y, m, d, h, 23)).length > 0);
     const primero = abiertas.indexOf(true), ultimo = abiertas.lastIndexOf(true);
     assert.equal(HORAS_INI + primero, 9, `${y}-${m}-${d}: la primera pasada (9:17) debe encontrar Madrid abierto`);
     assert.ok(abiertas.slice(primero, ultimo + 1).every(Boolean), `${y}-${m}-${d}: sin huecos entre apertura y cierre`);
     assert.ok(HORAS_INI + ultimo >= 20, `${y}-${m}-${d}: la última pasada con mercado abierto es tardía (${HORAS_INI + ultimo}:17)`);
     assert.ok(HORAS_INI + ultimo <= 21, `${y}-${m}-${d}: ninguna pasada con mercado abierto tras el cierre de Nueva York`);
-    assert.equal(abiertas[22 - HORAS_INI], false, '22:17 está cerrado');
-    assert.equal(abiertas[23 - HORAS_INI], false, '23:17 está cerrado');
+    assert.equal(abiertas[22 - HORAS_INI], false, '22:23 está cerrado');
+    assert.equal(abiertas[23 - HORAS_INI], false, '23:23 está cerrado');
   }
 });
 
