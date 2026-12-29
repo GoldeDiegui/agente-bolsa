@@ -40,7 +40,7 @@ test('programación: el gestor mantiene el cron de datos cada 3 horas y delega t
   assert.equal(lista.length, 1, 'el gestor no debe tener cron horario directo');
   assert.deepEqual(DATOS, { cron: '41 */3 * * *', timezone: null });
   const controlador = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'gestor-horario.yml'), 'utf8');
-  assert.match(controlador, /cron: '23 7 \\* \\* 1-5'/);
+  assert.match(controlador, /cron: '23 7 \* \* 1-5'/);
   assert.match(controlador, /actions: write/);
   assert.match(controlador, /timeout-minutes: 75/);
   assert.match(GESTOR, /INPUT_ORIGEN: \\$\\{\\{ inputs\\.origen \\}\\}/);
@@ -61,12 +61,7 @@ function elegirModo(env) {
 test('el cron de datos entra en datos; trade solo se activa por workflow_dispatch', () => {
   assert.equal(elegirModo({ SCHEDULE: DATOS.cron }).modo, 'datos');
   assert.equal(elegirModo({ SCHEDULE: `${DATOS.cron} UTC` }).modo, 'datos');
-  const trade = spawnSync('bash', ['-c', paso('Elegir modo').split(/^\\s+run: \\|\\n/m)[1].split('\\n').map(l => l.replace(/^ {10}/, '')).join('\\n')], {
-    env: { PATH: process.env.PATH, GITHUB_OUTPUT: '/tmp/gestor-mode-test', EVENT: 'workflow_dispatch', INPUT_MODO: 'trade', SCHEDULE: '' },
-    encoding: 'utf8'
-  });
-  assert.equal(trade.status, 0);
-  assert.match(trade.stdout, /Modo elegido: trade/);
+  assert.equal(elegirModo({ EVENT: 'workflow_dispatch', INPUT_MODO: 'trade' }).modo, 'trade');
 });
 
 test('una programación desconocida falla de forma visible en lugar de caer en silencio en datos', () => {
