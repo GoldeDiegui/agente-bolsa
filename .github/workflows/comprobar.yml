@@ -24,7 +24,8 @@ jobs:
       - name: Sintaxis de los ficheros .js
         run: |
           fallos=0
-          for f in *.js tests/*.mjs; do
+          for f in *.js tests/*.mjs scripts/*.js; do
+            [ -f "$f" ] || continue
             node --check "$f" || { echo "::error file=$f::Error de sintaxis en $f"; fallos=1; }
           done
           exit $fallos
