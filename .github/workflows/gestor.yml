@@ -1,17 +1,12 @@
 # El gestor de cartera trabaja solo, sin que tu ordenador esté encendido.
-#  - Lunes a viernes, una vez por hora (minuto 23, cada hora en UTC entre 07:23 y 21:23; gate.js filtra el horario real de los mercados):
-#    si hay un mercado abierto (Nueva York o Madrid), hace una pasada completa (precios, órdenes límite, stop-loss,
-#    revisión por tesis, compras y ventas). Si no hay mercado abierto, termina enseguida (gate.js).
-#    Se usa UTC explícito para evitar depender de la conversión horaria del scheduler; gate.js comprueba los mercados y el horario de verano.
-#  - Cada 3 horas, todos los días: descarga datos fundamentales y noticias (sin operar).
-# El estado (cartera, historial, análisis) se guarda en la rama "estado" y la web lo lee de ahí.
+# El programador gratuito de GitHub inicia la cadena una vez al día; después se auto-encadena
+# mediante workflow_dispatch usando GITHUB_TOKEN. El gate.js filtra los mercados realmente abiertos.
+# Los datos fundamentales y noticias se siguen actualizando cada 3 horas.
 name: Gestor de cartera
 
 on:
   schedule:
-    # TRADE: minuto 23 de cada hora, de 07:23 a 21:23 UTC, lunes a viernes. Cubre la sesión Madrid/Nueva York todo el año; gate.js filtra los mercados cerrados.
-    - cron: '23 7-21 * * 1-5'
-    # DATOS: cada 3 horas, todos los días (UTC)
+    # Solo datos: cada 3 horas, todos los días (UTC).
     - cron: '41 */3 * * *'
   workflow_dispatch:
     inputs:
@@ -21,12 +16,12 @@ on:
         default: datos
         options: [datos, trade]
       origen:
-        description: 'Origen de la activación (manual o render-cron)'
+        description: 'Origen de la activación (manual o github-chain)'
         type: string
         required: false
         default: manual
       franja_utc:
-        description: 'Franja horaria UTC para trazabilidad del disparador externo'
+        description: 'Franja horaria UTC prevista para el disparo encadenado'
         type: string
         required: false
         default: ''
@@ -59,15 +54,13 @@ jobs:
           INPUT_ORIGEN: ${{ inputs.origen }}
           INPUT_FRANJA_UTC: ${{ inputs.franja_utc }}
         run: |
-          # El modo sale del cron que lanzó la ejecución. Si no se reconoce, la ejecución FALLA de forma visible
-          # (antes caía en silencio en «datos» y una pasada de trade se perdía sin que nadie lo notara).
+          # El cron de datos tiene modo fijo. Las pasadas de trade llegan por workflow_dispatch.
           if [ "$EVENT" = "workflow_dispatch" ]; then M="$INPUT_MODO"
           else
             echo "Cron que ha lanzado la ejecución: «$SCHEDULE»"
             case "$SCHEDULE" in
-              '23 7-21 * * 1-5'*) M="trade" ;;
-              '41 */3 * * *'*)    M="datos" ;;
-              *) echo "::error title=Programación no reconocida::El cron «$SCHEDULE» no está asociado a ningún modo. Revisa «Elegir modo» en gestor.yml."; exit 1 ;;
+              '41 */3 * * *'*) M="datos" ;;
+              *) echo "::error title=Programación no reconocida::El cron «$SCHEDULE» no está asociado a ningún modo."; exit 1 ;;
             esac
           fi
           echo "Modo elegido: ${M:-datos}"
@@ -75,7 +68,7 @@ jobs:
           {
             echo "## Diagnóstico de programación del gestor"
             echo "- Evento: $EVENT"
-            echo "- Cron recibido: ${SCHEDULE:-no aplica (ejecución manual)}"
+            echo "- Cron recibido: ${SCHEDULE:-no aplica (workflow_dispatch)}"
             echo "- Modo seleccionado: ${M:-datos}"
             echo "- Origen: ${INPUT_ORIGEN:-schedule}"
             echo "- Franja UTC solicitada: ${INPUT_FRANJA_UTC:-no indicada}"
@@ -83,8 +76,39 @@ jobs:
             echo "- Hora Madrid: $(TZ=Europe/Madrid date -Is)"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Validar franja horaria encadenada
+        id: franja
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_ORIGEN: ${{ inputs.origen }}
+          INPUT_FRANJA_UTC: ${{ inputs.franja_utc }}
+        run: |
+          # Solo se aplica a disparos automáticos de trade. Los lanzamientos manuales no cambian.
+          if [ "$EVENT" != "workflow_dispatch" ] || [ "$INPUT_ORIGEN" != "github-chain" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$INPUT_FRANJA_UTC" ]; then
+            echo "::error title=Franja ausente::Un disparo encadenado debe indicar franja_utc."
+            exit 1
+          fi
+          SLOT_EPOCH=$(date -u -d "$INPUT_FRANJA_UTC" +%s 2>/dev/null) || {
+            echo "::error title=Franja inválida::No se puede interpretar franja_utc."
+            exit 1
+          }
+          NOW_EPOCH=$(date -u +%s)
+          DELTA=$((NOW_EPOCH - SLOT_EPOCH))
+          if [ "$DELTA" -lt -60 ] || [ "$DELTA" -gt 900 ]; then
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Pasada caducada::La ejecución llegó fuera de la tolerancia de 15 minutos; se omite para no operar con retraso."
+            echo "- Pasada automática omitida: franja prevista $INPUT_FRANJA_UTC; diferencia ${DELTA}s." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Comprobar si hay mercado abierto
         id: puerta
+        if: steps.franja.outputs.go == 'true'
         run: node gate.js "${{ steps.modo.outputs.modo }}"
 
       - name: Recuperar el estado (rama estado)
@@ -141,6 +165,5 @@ jobs:
           git add -A
           if git rev-parse --verify HEAD >/dev/null 2>&1 && [ -z "$(git status --porcelain)" ]; then echo "Sin cambios que guardar."; exit 0; fi
           MSG="Estado $(date -u +'%Y-%m-%d %H:%M') UTC"
-          # Un único commit que se reescribe: el repositorio no crece con cada ciclo
           if git rev-parse --verify HEAD >/dev/null 2>&1; then git commit --quiet --amend -m "$MSG"; else git commit --quiet -m "$MSG"; fi
           git push --quiet --force origin HEAD:estado
