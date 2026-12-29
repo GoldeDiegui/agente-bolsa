@@ -19,7 +19,7 @@ export function parseFranjaUTC(value) {
     throw new Error('franja_utc debe tener formato YYYY-MM-DDTHH:23:00Z.');
   }
   const date = new Date(value);
-  if (!Number.isFinite(date.getTime()) || date.toISOString() !== value) {
+  if (!Number.isFinite(date.getTime()) || date.toISOString().replace('.000Z', 'Z') !== value) {
     throw new Error('franja_utc no es una fecha UTC válida.');
   }
   return date;
