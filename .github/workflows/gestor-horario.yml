@@ -4,7 +4,11 @@ name: Programador horario del gestor
 
 on:
   schedule:
+    # Arranques de respaldo durante la sesión: si la cadena anterior cae, el siguiente retoma.
     - cron: '23 7 * * 1-5'
+    - cron: '23 11 * * 1-5'
+    - cron: '23 15 * * 1-5'
+    - cron: '23 19 * * 1-5'
   workflow_dispatch:
     inputs:
       franja_utc:
