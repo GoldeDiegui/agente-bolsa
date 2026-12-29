@@ -136,7 +136,7 @@ async function encadenar() {
     }));
     await esperarHasta(slot);
     await activarWorkflow(token, repository, WORKFLOW_CONTROLADOR, {
-      franja_utc: slot.toISOString(),
+      franja_utc: slot.toISOString().replace('.000Z', 'Z'),
     });
     return;
   }
@@ -158,7 +158,7 @@ async function encadenar() {
     }
     await esperarHasta(next);
     await activarWorkflow(token, repository, WORKFLOW_CONTROLADOR, {
-      franja_utc: next.toISOString(),
+      franja_utc: next.toISOString().replace('.000Z', 'Z'),
     });
     return;
   }
@@ -166,7 +166,7 @@ async function encadenar() {
   await activarWorkflow(token, repository, WORKFLOW_GESTOR, {
     modo: 'trade',
     origen: 'github-chain',
-    franja_utc: slot.toISOString(),
+    franja_utc: slot.toISOString().replace('.000Z', 'Z'),
   });
 
   const next = siguienteFranjaTrade(slot);
@@ -182,7 +182,7 @@ async function encadenar() {
 
   await esperarHasta(next);
   await activarWorkflow(token, repository, WORKFLOW_CONTROLADOR, {
-    franja_utc: next.toISOString(),
+    franja_utc: next.toISOString().replace('.000Z', 'Z'),
   });
 }
 
