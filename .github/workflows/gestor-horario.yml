@@ -1,0 +1,41 @@
+# Programador horario gratuito: un arranque diario y una cadena de workflow_dispatch.
+# Usa únicamente GitHub Actions en un repositorio público (runner estándar gratuito).
+name: Programador horario del gestor
+
+on:
+  schedule:
+    - cron: '23 7 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      franja_utc:
+        description: 'Franja UTC que debe activar el siguiente ciclo, formato YYYY-MM-DDTHH:23:00Z'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: gestor-horario
+  cancel-in-progress: false
+
+jobs:
+  programar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Lanzar la pasada y encadenar la siguiente
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          INPUT_FRANJA_UTC: ${{ inputs.franja_utc }}
+        run: node scripts/gestor-horario.js
