@@ -44,7 +44,7 @@ test('programación: el gestor mantiene el cron de datos cada 3 horas y delega t
   for (const cron of ["23 11 * * 1-5", "23 15 * * 1-5", "23 19 * * 1-5"]) {
     assert.ok(controlador.includes(`- cron: '${cron}'`), `falta arranque de respaldo ${cron}`);
   }
-  assert.match(controlador, /group: gestor-horario\\s+cancel-in-progress: false/);
+  assert.ok(controlador.includes('group: gestor-horario\\n  cancel-in-progress: false'));
   assert.match(controlador, /actions: write/);
   assert.match(controlador, /timeout-minutes: 75/);
   assert.match(GESTOR, /INPUT_ORIGEN: \$\{\{ inputs\.origen \}\}/);
