@@ -43,8 +43,8 @@ test('programación: el gestor mantiene el cron de datos cada 3 horas y delega t
   assert.match(controlador, /cron: '23 7 \* \* 1-5'/);
   assert.match(controlador, /actions: write/);
   assert.match(controlador, /timeout-minutes: 75/);
-  assert.match(GESTOR, /INPUT_ORIGEN: \\$\\{\\{ inputs\\.origen \\}\\}/);
-  assert.match(GESTOR, /INPUT_FRANJA_UTC: \\$\\{\\{ inputs\\.franja_utc \\}\\}/);
+  assert.match(GESTOR, /INPUT_ORIGEN: \$\{\{ inputs\.origen \}\}/);
+  assert.match(GESTOR, /INPUT_FRANJA_UTC: \$\{\{ inputs\.franja_utc \}\}/);
   assert.match(GESTOR, /TOLERANCIA|900/);
 });
 
