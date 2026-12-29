@@ -20,6 +20,16 @@ on:
         type: choice
         default: datos
         options: [datos, trade]
+      origen:
+        description: 'Origen de la activación (manual o render-cron)'
+        type: string
+        required: false
+        default: manual
+      franja_utc:
+        description: 'Franja horaria UTC para trazabilidad del disparador externo'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -46,6 +56,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           INPUT_MODO: ${{ inputs.modo }}
           SCHEDULE: ${{ github.event.schedule }}
+          INPUT_ORIGEN: ${{ inputs.origen }}
+          INPUT_FRANJA_UTC: ${{ inputs.franja_utc }}
         run: |
           # El modo sale del cron que lanzó la ejecución. Si no se reconoce, la ejecución FALLA de forma visible
           # (antes caía en silencio en «datos» y una pasada de trade se perdía sin que nadie lo notara).
@@ -65,6 +77,8 @@ jobs:
             echo "- Evento: $EVENT"
             echo "- Cron recibido: ${SCHEDULE:-no aplica (ejecución manual)}"
             echo "- Modo seleccionado: ${M:-datos}"
+            echo "- Origen: ${INPUT_ORIGEN:-schedule}"
+            echo "- Franja UTC solicitada: ${INPUT_FRANJA_UTC:-no indicada}"
             echo "- Hora UTC: $(date -u -Is)"
             echo "- Hora Madrid: $(TZ=Europe/Madrid date -Is)"
           } >> "$GITHUB_STEP_SUMMARY"
