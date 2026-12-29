@@ -35,11 +35,17 @@ const paso = (nombre) => { const p = pasos(GESTOR).find((x) => x.nombre === nomb
 const TRADE = crons(GESTOR).find((c) => c.cron.startsWith('23 7-21'));
 const DATOS = crons(GESTOR).find((c) => c.cron.startsWith('41 */3'));
 
-test('programación: trade una vez por hora (minuto 23, 7-21 UTC, lun-vie) y datos cada 3 horas', () => {
+test('programación: el gestor mantiene el cron de datos cada 3 horas y delega trade al programador encadenado', () => {
   const lista = crons(GESTOR);
-  assert.equal(lista.length, 2, 'solo dos programaciones');
-  assert.deepEqual(TRADE, { cron: '23 7-21 * * 1-5', timezone: null });
+  assert.equal(lista.length, 1, 'el gestor no debe tener cron horario directo');
   assert.deepEqual(DATOS, { cron: '41 */3 * * *', timezone: null });
+  const controlador = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'gestor-horario.yml'), 'utf8');
+  assert.match(controlador, /cron: '23 7 \\* \\* 1-5'/);
+  assert.match(controlador, /actions: write/);
+  assert.match(controlador, /timeout-minutes: 75/);
+  assert.match(GESTOR, /INPUT_ORIGEN: \\$\\{\\{ inputs\\.origen \\}\\}/);
+  assert.match(GESTOR, /INPUT_FRANJA_UTC: \\$\\{\\{ inputs\\.franja_utc \\}\\}/);
+  assert.match(GESTOR, /TOLERANCIA|900/);
 });
 
 // ---- identificación del modo: se ejecuta el propio script del paso «Elegir modo» ----
@@ -52,13 +58,15 @@ function elegirModo(env) {
   return { code: r.status, out: r.stdout + r.stderr, modo: /modo=(\w+)/.exec(fs.readFileSync(salida, 'utf8'))?.[1] ?? null };
 }
 
-test('el cron horario entra SIEMPRE en trade y el de 3 horas en datos (también si GitHub añade la zona horaria al texto)', () => {
-  assert.equal(elegirModo({ SCHEDULE: TRADE.cron }).modo, 'trade');
-  assert.equal(elegirModo({ SCHEDULE: `${TRADE.cron} UTC` }).modo, 'trade');
+test('el cron de datos entra en datos; trade solo se activa por workflow_dispatch', () => {
   assert.equal(elegirModo({ SCHEDULE: DATOS.cron }).modo, 'datos');
   assert.equal(elegirModo({ SCHEDULE: `${DATOS.cron} UTC` }).modo, 'datos');
-  // cada cron declarado en el fichero tiene un modo asignado (no puede quedar ninguno sin mapear)
-  for (const c of crons(GESTOR)) assert.ok(elegirModo({ SCHEDULE: c.cron }).modo, `sin modo para ${c.cron}`);
+  const trade = spawnSync('bash', ['-c', paso('Elegir modo').split(/^\\s+run: \\|\\n/m)[1].split('\\n').map(l => l.replace(/^ {10}/, '')).join('\\n')], {
+    env: { PATH: process.env.PATH, GITHUB_OUTPUT: '/tmp/gestor-mode-test', EVENT: 'workflow_dispatch', INPUT_MODO: 'trade', SCHEDULE: '' },
+    encoding: 'utf8'
+  });
+  assert.equal(trade.status, 0);
+  assert.match(trade.stdout, /Modo elegido: trade/);
 });
 
 test('una programación desconocida falla de forma visible en lugar de caer en silencio en datos', () => {
