@@ -3,6 +3,8 @@
 # mediante workflow_dispatch usando GITHUB_TOKEN. El gate.js filtra los mercados realmente abiertos.
 # Los datos fundamentales y noticias se siguen actualizando cada 3 horas.
 name: Gestor de cartera
+# El título lleva el modo y la franja de las pasadas encadenadas: es lo que permite detectar duplicados y trazar cada ejecución.
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.franja_utc != '' && format('Gestor {0} {1}', inputs.modo, inputs.franja_utc) || 'Gestor de cartera' }}
 
 on:
   schedule:
@@ -28,6 +30,7 @@ on:
 
 permissions:
   contents: write
+  actions: read   # solo para comprobar si una pasada encadenada está duplicada
 
 # Nunca dos ciclos a la vez (evita pisar el estado)
 concurrency:
@@ -79,32 +82,14 @@ jobs:
       - name: Validar franja horaria encadenada
         id: franja
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
+          INPUT_MODO: ${{ steps.modo.outputs.modo }}
           INPUT_ORIGEN: ${{ inputs.origen }}
           INPUT_FRANJA_UTC: ${{ inputs.franja_utc }}
-        run: |
-          # Solo se aplica a disparos automáticos de trade. Los lanzamientos manuales no cambian.
-          if [ "$EVENT" != "workflow_dispatch" ] || [ "$INPUT_ORIGEN" != "github-chain" ]; then
-            echo "go=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ -z "$INPUT_FRANJA_UTC" ]; then
-            echo "::error title=Franja ausente::Un disparo encadenado debe indicar franja_utc."
-            exit 1
-          fi
-          SLOT_EPOCH=$(date -u -d "$INPUT_FRANJA_UTC" +%s 2>/dev/null) || {
-            echo "::error title=Franja inválida::No se puede interpretar franja_utc."
-            exit 1
-          }
-          NOW_EPOCH=$(date -u +%s)
-          DELTA=$((NOW_EPOCH - SLOT_EPOCH))
-          if [ "$DELTA" -lt -60 ] || [ "$DELTA" -gt 900 ]; then
-            echo "go=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Pasada caducada::La ejecución llegó fuera de la tolerancia de 15 minutos; se omite para no operar con retraso."
-            echo "- Pasada automática omitida: franja prevista $INPUT_FRANJA_UTC; diferencia ${DELTA}s." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "go=true" >> "$GITHUB_OUTPUT"
-          fi
+        # Omite las pasadas encadenadas que llegan caducadas (> 15 min) o duplicadas. Las manuales y las de datos no se tocan.
+        run: node scripts/gestor-horario.js validar
 
       - name: Comprobar si hay mercado abierto
         id: puerta
@@ -146,6 +131,7 @@ jobs:
           fi
 
       - name: Ejecutar el ciclo
+        id: ejecutar
         if: steps.puerta.outputs.go == 'true'
         env:
           DATA_FILE: ${{ github.workspace }}/estado/data/state.json
@@ -167,3 +153,27 @@ jobs:
           MSG="Estado $(date -u +'%Y-%m-%d %H:%M') UTC"
           if git rev-parse --verify HEAD >/dev/null 2>&1; then git commit --quiet --amend -m "$MSG"; else git commit --quiet -m "$MSG"; fi
           git push --quiet --force origin HEAD:estado
+
+      - name: Resumen de la ejecución (trazabilidad)
+        if: always()
+        env:
+          EVENT: ${{ github.event_name }}
+          MODO: ${{ steps.modo.outputs.modo }}
+          ORIGEN: ${{ inputs.origen }}
+          FRANJA: ${{ inputs.franja_utc }}
+          FRANJA_GO: ${{ steps.franja.outputs.go }}
+          FRANJA_MOTIVO: ${{ steps.franja.outputs.motivo }}
+          PUERTA_GO: ${{ steps.puerta.outputs.go }}
+          CICLO: ${{ steps.ejecutar.outcome }}
+        run: |
+          if [ "$FRANJA_GO" = "false" ]; then R="omitida: $FRANJA_MOTIVO"
+          elif [ "$PUERTA_GO" = "false" ]; then R="omitida: ningún mercado abierto (gate.js)"
+          elif [ "$PUERTA_GO" != "true" ]; then R="interrumpida antes de la puerta"
+          else R="ciclo ${CICLO:-sin ejecutar}"; fi
+          {
+            echo "## Resultado de la ejecución"
+            echo "| UTC | Madrid | Franja prevista | Modo | Origen | Resultado |"
+            echo "|---|---|---|---|---|---|"
+            echo "| $(date -u -Is) | $(TZ=Europe/Madrid date -Is) | ${FRANJA:-no aplica} | ${MODO:-?} | ${ORIGEN:-$EVENT} | $R |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Resultado: $R"
