@@ -32,24 +32,23 @@ function pasos(src) {
 }
 const paso = (nombre) => { const p = pasos(GESTOR).find((x) => x.nombre === nombre); assert.ok(p, `no existe el paso «${nombre}»`); return p.texto; };
 
-const TRADE = crons(GESTOR).find((c) => c.cron.startsWith('23 7-21'));
 const DATOS = crons(GESTOR).find((c) => c.cron.startsWith('41 */3'));
 
 test('programación: el gestor mantiene el cron de datos cada 3 horas y delega trade al programador encadenado', () => {
   const lista = crons(GESTOR);
   assert.equal(lista.length, 1, 'el gestor no debe tener cron horario directo');
   assert.deepEqual(DATOS, { cron: '41 */3 * * *', timezone: null });
-  const controlador = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'gestor-horario.yml'), 'utf8');
-  assert.match(controlador, /cron: '23 7 \* \* 1-5'/);
-  for (const cron of ["23 11 * * 1-5", "23 15 * * 1-5", "23 19 * * 1-5"]) {
-    assert.ok(controlador.includes(`- cron: '${cron}'`), `falta arranque de respaldo ${cron}`);
-  }
-  assert.match(controlador, /group: gestor-horario[\s\S]*cancel-in-progress: false/);
+  const controlador = leer('gestor-horario.yml');
+  // respaldo horario con el mismo minuto que las franjas; la cadena es lo que sostiene el ritmo
+  assert.deepEqual(crons(controlador), [{ cron: '23 7-21 * * 1-5', timezone: null }]);
+  assert.match(controlador, /group: gestor-horario\s*\n\s+cancel-in-progress: false/);
   assert.match(controlador, /actions: write/);
   assert.match(controlador, /timeout-minutes: 75/);
+  assert.match(controlador, /node scripts\/gestor-horario\.js controlar/);
   assert.match(GESTOR, /INPUT_ORIGEN: \$\{\{ inputs\.origen \}\}/);
-  assert.match(GESTOR, /INPUT_FRANJA_UTC: \$\{\{ inputs\.franja_utc \}\}/);
-  assert.match(GESTOR, /TOLERANCIA|900/);
+  assert.match(GESTOR, /node scripts\/gestor-horario\.js validar/);
+  assert.match(GESTOR, /^run-name: .*franja_utc/m, 'el título lleva modo y franja (sirve para detectar duplicados)');
+  assert.match(GESTOR, /actions: read/);
 });
 
 // ---- identificación del modo: se ejecuta el propio script del paso «Elegir modo» ----

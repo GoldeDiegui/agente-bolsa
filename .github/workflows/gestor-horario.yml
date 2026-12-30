@@ -1,26 +1,43 @@
-# Programador horario gratuito: un arranque diario y una cadena de workflow_dispatch.
-# Usa únicamente GitHub Actions en un repositorio público (runner estándar gratuito).
+# Programador horario gratuito del gestor (solo GitHub Actions; repositorio público = minutos ilimitados).
+# Cada ejecución es un «controlador» que atiende UNA franja (hh:23 UTC, lunes a viernes, 07:23-21:23):
+# pide la pasada de trade al gestor, vigila que no la cancelen y lanza al siguiente controlador por workflow_dispatch
+# (el GITHUB_TOKEN sí puede lanzar workflow_dispatch). Los arranques cron son SOLO de respaldo: si la cadena cae, retoman.
+# Ver scripts/gestor-horario.js para la arquitectura completa.
 name: Programador horario del gestor
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.franja_utc != '' && format('Controlador {0}', inputs.franja_utc) || 'Controlador (arranque de respaldo)' }}
 
 on:
   schedule:
-    # Arranques de respaldo durante la sesión: si la cadena anterior cae, el siguiente retoma.
-    - cron: '23 7 * * 1-5'
-    - cron: '23 11 * * 1-5'
-    - cron: '23 15 * * 1-5'
-    - cron: '23 19 * * 1-5'
+    # Respaldo cada hora: con la cadena viva, el siguiente controlador (más reciente) cancela al pendiente; con la cadena caída, este la retoma.
+    - cron: '23 7-21 * * 1-5'
   workflow_dispatch:
     inputs:
       franja_utc:
-        description: 'Franja UTC que debe activar el siguiente ciclo, formato YYYY-MM-DDTHH:23:00Z'
+        description: 'Franja UTC que debe atender el controlador, formato YYYY-MM-DDTHH:23:00Z (vacío = la de esta hora)'
         type: string
         required: false
         default: ''
+      simulacion:
+        description: 'Simulación: pide ciclos de DATOS (inocuos) en lugar de trade, para demostrar la cadena sin tocar carteras'
+        type: string
+        required: false
+        default: 'false'
+      saltos:
+        description: 'Solo simulación: número de controladores encadenados'
+        type: string
+        required: false
+        default: '3'
+      paso_minutos:
+        description: 'Solo simulación: minutos entre franjas'
+        type: string
+        required: false
+        default: '3'
 
 permissions:
   contents: read
   actions: write
 
+# Un controlador en marcha y, como mucho, uno pendiente (GitHub cancela al pendiente más antiguo): nunca se acumulan obsoletos.
 concurrency:
   group: gestor-horario
   cancel-in-progress: false
@@ -36,10 +53,13 @@ jobs:
         with:
           node-version: 22
 
-      - name: Lanzar la pasada y encadenar la siguiente
+      - name: Atender la franja y encadenar la siguiente
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
           INPUT_FRANJA_UTC: ${{ inputs.franja_utc }}
-        run: node scripts/gestor-horario.js
+          INPUT_SIMULACION: ${{ inputs.simulacion }}
+          INPUT_SALTOS: ${{ inputs.saltos }}
+          INPUT_PASO_MINUTOS: ${{ inputs.paso_minutos }}
+        run: node scripts/gestor-horario.js controlar
