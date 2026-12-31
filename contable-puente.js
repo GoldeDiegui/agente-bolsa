@@ -53,11 +53,14 @@ const sg = (x) => (x > 0 ? '+' : '') + num(x, 1);
 //   base: { verdict, score (sin redondear), confidence, reasons[] }   decidir(score) → veredicto con las mismas reglas del original
 //   lectura: resultado de leerSenales()   p: mandato.contable   prov: métricas del proveedor ({ netMargin } en %)
 // Devuelve null si no hay nada que registrar (módulo ausente / desactivado): el análisis queda exactamente igual.
-export function aplicarContable({ base, lectura, p, prov = null, decidir, ahora = Date.now() }) {
+// Mercados EXCLUIDOS de la influencia contable (defensa en profundidad: el agente contable tampoco genera su información; ver contable/src/universo.js)
+export const MERCADOS_SIN_INFLUENCIA_CONTABLE = Object.freeze(['IBEX 35']);
+export function aplicarContable({ base, lectura, p, prov = null, decidir, ahora = Date.now(), mercado = null }) {
   if (!p?.activo || lectura == null) return null;
   const orig = { verdict: base.verdict, score: Math.round(base.score), confidence: +base.confidence.toFixed(2) };
   const sin = (estado, motivo, extra = {}) => ({ estado, motivo, original: orig, integrado: orig, ajuste: { puntos: 0, riesgo: 0, fortaleza: 0, confianza: 0 }, usadas: [], revisiones: [], contrastes: [], cambios: [], ...extra });
   const doc = lectura.doc;
+  if (MERCADOS_SIN_INFLUENCIA_CONTABLE.includes(mercado) || MERCADOS_SIN_INFLUENCIA_CONTABLE.includes(doc?.mercado)) return sin('sin_informe', 'Mercado excluido de la influencia contable (IBEX 35): no se usa información contable.', { excluido: true });
   if (!doc) return sin('sin_informe', lectura.motivo);
   const info = { ejercicio: doc.ejercicio ?? null, calidad: doc.calidad ?? null, generadoEn: doc.generadoEn ?? null, vigenteHasta: doc.vigenteHasta ?? null, fuenteOficial: Boolean(doc.fuenteOficial), moneda: doc.moneda ?? null, limitaciones: (doc.limitaciones ?? []).slice(0, 4) };
   if (!doc.apto) return sin('no_apto', `Información contable no apta para decisiones (${(doc.motivosNoApto ?? []).slice(0, 2).join('; ') || 'sin fuente oficial verificada'}): no se usa y no penaliza.`, info);

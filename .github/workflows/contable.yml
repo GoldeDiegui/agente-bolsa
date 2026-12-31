@@ -76,8 +76,8 @@ jobs:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
           CONTABLE_NARRADOR: reglas
         run: |
-          # 12 empresas de la validación inicial + 15 de la ampliación + 6 que la simulación del universo completo señaló con el balance sin cuadrar (tecnología, industria, consumo, salud, energía, utilities, bancos, seguros, inmobiliario, IBEX)
-          SIMBOLOS="AAPL MSFT JNJ KO JPM NEE SAN.MC ITX.MC IBE.MC TEF.MC REP.MC BBVA.MC NVDA CAT PG PFE XOM DUK BAC HD T WMT SPG MET CABK.MC ACS.MC IAG.MC A BLK EBAY MCK OMC SBAC"
+          # 12 empresas de la validación inicial + 15 de la ampliación + 6 que la simulación del universo completo señaló con el balance sin cuadrar (tecnología, industria, consumo, salud, energía, utilities, bancos, seguros, inmobiliario) + 6 con el CIK ausente en la SEC o con fallos previos de normalización (AES TECH KVUE SYY) y nombres que no coinciden (GE IBM). El IBEX 35 está EXCLUIDO del agente contable
+          SIMBOLOS="AAPL MSFT JNJ KO JPM NEE NVDA CAT PG PFE XOM DUK BAC HD T WMT SPG MET A BLK EBAY MCK OMC SBAC AES TECH KVUE SYY GE IBM"
           # Los fallos de descarga son de INFRAESTRUCTURA (no de datos): se avisan, pero no se confunden con errores contables.
           node contable/cli.js actualizar $SIMBOLOS --forzar --minutos=12 || echo "::warning title=descarga incompleta (infraestructura)::la descarga terminó con errores; los informes que falten harán la validación no concluyente"
           node contable/cli.js cobertura || true
@@ -91,16 +91,25 @@ jobs:
           # 1 = errores de datos/cálculo (bloquean) · 2 = faltan informes por fallo de descarga (no concluyente) · 0 = sin bloqueantes (puede haber avisos y limitaciones conocidas)
           if [ "$COD" = "1" ]; then echo "::error title=errores de datos que bloquean la publicación::ver el informe de validación"; exit 1; fi
           if [ "$COD" = "2" ]; then echo "::warning title=validación no concluyente::faltan informes por fallos de descarga (infraestructura)"; fi
+      - name: Diagnóstico de descargas parciales (motivo exacto por empresa)
+        if: always()
+        env:
+          CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
+        run: |
+          node -e "
+          const fs=require('fs'),d=process.env.CONTABLE_DIR+'/informes/';
+          for (const f of fs.readdirSync(d)) { const i=JSON.parse(fs.readFileSync(d+f)); const l=(i.calidadDatos.limitaciones||[]).filter(x=>/Descarga parcial/.test(x)); if (l.length) console.log('::notice title=parcial '+i.empresa.simbolo+'::'+l.join(' | ').slice(0,500)); }
+          " || true
       - name: Resumen compacto en anotaciones (legible sin descargar el artefacto)
         if: always()
         env:
           CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
         run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" AAPL MSFT JNJ KO JPM NEE || true
-      - name: Resumen compacto en anotaciones (IBEX)
+      - name: Resumen compacto en anotaciones (CIK ausente / normalización)
         if: always()
         env:
           CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
-        run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" SAN.MC ITX.MC IBE.MC TEF.MC REP.MC BBVA.MC || true
+        run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" AES TECH KVUE SYY GE IBM || true
       - name: Resumen compacto en anotaciones (ampliación EE. UU. 1)
         if: always()
         env:
@@ -111,11 +120,6 @@ jobs:
         env:
           CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
         run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" BAC HD T WMT SPG MET || true
-      - name: Resumen compacto en anotaciones (ampliación IBEX)
-        if: always()
-        env:
-          CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
-        run: node contable/herramientas/anotaciones-ci.mjs "$CONTABLE_DIR" CABK.MC ACS.MC IAG.MC || true
       - name: Resumen compacto en anotaciones (balances señalados por la simulación)
         if: always()
         env:
@@ -311,6 +315,14 @@ jobs:
           [ -d estado ] && export CONTABLE_ESTADO="$GITHUB_WORKSPACE/estado"
           node contable/cli.js shadow || echo "::warning title=shadow no generado::código $?"
           node contable/cli.js validar-shadow || { echo "::warning title=shadow inválido::se elimina para no publicar documentos no válidos"; rm -rf "$CONTABLE_DIR/shadow"; }
+
+      - name: Registro de cobertura (todas las empresas elegibles; el IBEX 35 excluido y purgado)
+        env:
+          CONTABLE_DIR: ${{ github.workspace }}/datos-contable
+        run: |
+          # Escribe cobertura/registro.json e INFORME.md (una entrada por valor del universo) y elimina cualquier rastro contable del IBEX 35.
+          node contable/cli.js cobertura-registro --md >> "$GITHUB_STEP_SUMMARY"
+          node contable/cli.js validar-cobertura || echo "::warning title=cobertura con errores::el registro incumple alguna regla estructural (ver el log)"
 
       - name: Guardar datos (rama contable-datos, único destino de escritura)
         working-directory: datos-contable

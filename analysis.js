@@ -387,7 +387,7 @@ function compute(u) {
   let confOut = confidence, scoreOut = score, integracion = null;
   if (score != null && verdict !== 'Sin datos suficientes') {
     try {
-      integracion = aplicarContable({ base: { verdict, score, confidence }, lectura: leerSenales(u.symbol), p: M.contable, prov: { netMargin: m.netMargin }, decidir });
+      integracion = aplicarContable({ base: { verdict, score, confidence }, lectura: leerSenales(u.symbol), p: M.contable, prov: { netMargin: m.netMargin }, decidir, mercado: u.market });
     } catch (e) { integracion = null; console.error(`Contabilidad ${u.symbol}: ${e.message}`); } // un fallo del puente nunca rompe el análisis
     if (integracion?.estado === 'aplicado') {
       verdict = integracion.integrado.verdict; scoreOut = integracion.integrado.score; confOut = integracion.integrado.confidence;

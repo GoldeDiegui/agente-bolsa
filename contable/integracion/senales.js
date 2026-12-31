@@ -45,7 +45,7 @@ function evidencia(informe, ev, a0, moneda) {
 
 export function construirSenales(informe, { ahora = Date.now() } = {}) {
   const simbolo = informe?.empresa?.simbolo ?? null;
-  const base = { esquema: ESQUEMA_SENALES, simbolo, generadoEn: new Date(ahora).toISOString(), aviso: AVISO_SENALES, influyeEnDecisiones: false };
+  const base = { esquema: ESQUEMA_SENALES, simbolo, mercado: informe?.empresa?.mercado ?? null, generadoEn: new Date(ahora).toISOString(), aviso: AVISO_SENALES, influyeEnDecisiones: false };
   if (!informe) return { ...base, disponible: false, apto: false, motivosNoApto: ['sin informe contable'], senales: [], contrastes: {}, limitaciones: [] };
   const ap = aptitud(informe, ahora), cal = informe.calidadDatos ?? {};
   const doc = { ...base, disponible: true, apto: ap.apto, motivosNoApto: ap.motivosNoApto, vigenteHasta: ap.hasta ?? null, informeActualizadoEn: informe.actualizadoEn ?? null, hashCalculos: informe.hashCalculos ?? null,

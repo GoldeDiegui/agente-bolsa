@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { leerJson, leerInforme, escribirSiCambia, nombreFichero, DIR_POR_DEFECTO } from '../src/almacen.js';
+import { esExcluido } from '../src/universo.js';
 import { aFecha } from '../src/modelo.js';
 import { construirShadow, validarShadow, huella } from './shadow.js';
 
@@ -48,7 +49,7 @@ function guardarHistorial(doc, dir, ahora) {
 export function generarShadow({ dir = DIR_POR_DEFECTO, dirEstado = process.env.CONTABLE_ESTADO || null, simbolos = null, ahora = Date.now(), log = () => {} } = {}) {
   const o = leerOriginales(dirEstado);
   if (!o) return { estado: 'sin_original', procesados: 0, errores: [], mensaje: 'no hay análisis original publicado (estado/site/analyses.json): nada que comparar' };
-  const lista = (simbolos?.length ? simbolos : Object.keys(o.analyses)).filter((s) => o.analyses[s]);
+  const lista = (simbolos?.length ? simbolos : Object.keys(o.analyses)).filter((s) => o.analyses[s]).filter((s) => !esExcluido({ simbolo: s, mercado: leerInforme(s, dir)?.empresa?.mercado }));
   const res = { estado: lista.length ? 'ok' : 'vacio', esperados: lista.length, procesados: 0, errores: [], historial: 0, purgados: 0 };
   if (!lista.length) return { ...res, mensaje: 'no hay ningún valor que procesar: una ejecución sin procesar nada NO es un éxito' };
   for (const s of lista) {

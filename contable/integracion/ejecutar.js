@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { listarInformes, leerJson, escribirSiCambia, nombreFichero, DIR_POR_DEFECTO } from '../src/almacen.js';
+import { esExcluido } from '../src/universo.js';
 import { construirSenales, validarSenales } from './senales.js';
 
 export const leerSenales = (simbolo, dir = DIR_POR_DEFECTO) => leerJson(path.join(dir, 'integracion', nombreFichero(simbolo)));
@@ -14,7 +15,7 @@ export function listarSenales(dir = DIR_POR_DEFECTO) {
 const borrar = (dir, simbolo) => { try { fs.unlinkSync(path.join(dir, 'integracion', nombreFichero(simbolo))); return true; } catch { return false; } };
 
 export function generarSenales({ dir = DIR_POR_DEFECTO, simbolos = null, ahora = Date.now(), log = () => {} } = {}) {
-  const informes = listarInformes(dir).filter((i) => !simbolos?.length || simbolos.includes(i.empresa.simbolo));
+  const informes = listarInformes(dir).filter((i) => !esExcluido(i.empresa)).filter((i) => !simbolos?.length || simbolos.includes(i.empresa.simbolo));
   const res = { estado: informes.length ? 'ok' : 'vacio', esperados: informes.length, procesados: 0, errores: [], purgados: 0, aptos: 0 };
   if (!informes.length) return { ...res, mensaje: 'no hay informes contables: no se generan señales' };
   const vistos = new Set();
@@ -28,6 +29,8 @@ export function generarSenales({ dir = DIR_POR_DEFECTO, simbolos = null, ahora =
       res.procesados++; if (doc.apto) res.aptos++;
     } catch (e) { res.errores.push({ simbolo: s, error: e.message }); log(`${s}: ${e.message}`); if (borrar(dir, s)) res.purgados++; }
   }
+  // el IBEX 35 nunca conserva señales: se eliminan siempre (aunque se genere solo un símbolo)
+  for (const d of listarSenales(dir)) if (esExcluido({ simbolo: d.simbolo, mercado: d.mercado }) && borrar(dir, d.simbolo)) res.purgados++;
   // ejecución completa: se purgan las señales de valores que ya no tienen informe (nada antiguo sobrevive a un fallo)
   if (!simbolos?.length) for (const d of listarSenales(dir)) if (!vistos.has(d.simbolo) && borrar(dir, d.simbolo)) res.purgados++;
   escribirSiCambia(path.join(dir, 'integracion', 'indice.json'), { esquema: 1, generadoEn: new Date(ahora).toISOString(), esperados: res.esperados, procesados: res.procesados, aptos: res.aptos, errores: res.errores.length });
