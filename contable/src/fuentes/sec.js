@@ -174,6 +174,17 @@ export async function mapaTickerCik({ fetchFn = fetch } = {}) {
     const t = String(v.ticker).toUpperCase(), cik = String(v.cik_str).padStart(10, '0');
     mapa.set(t, cik); mapa.set(t.replace(/-/g, '.'), cik); mapa.set(t.replace(/\./g, '-'), cik);
   }
+  // respaldo: el fichero «exchange» de la SEC incluye valores que company_tickers.json a veces omite (solo se AÑADEN tickers que faltan; si falla, no se pierde nada)
+  try {
+    await limite();
+    const x = await pedir('https://www.sec.gov/files/company_tickers_exchange.json', { fetchFn, headers: cab });
+    const campos = x?.fields ?? [], iT = campos.indexOf('ticker'), iC = campos.indexOf('cik');
+    if (iT >= 0 && iC >= 0) for (const f of x.data ?? []) {
+      const t = String(f[iT] ?? '').toUpperCase(), cik = String(f[iC]).padStart(10, '0');
+      if (!t) continue;
+      for (const k of [t, t.replace(/-/g, '.'), t.replace(/\./g, '-')]) if (!mapa.has(k)) mapa.set(k, cik);
+    }
+  } catch { /* el respaldo es opcional */ }
   return mapa;
 }
 export async function descargarCompanyFacts(cik, { fetchFn = fetch } = {}) {

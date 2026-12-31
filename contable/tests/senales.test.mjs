@@ -132,7 +132,8 @@ test('contrato: las señales generadas por el agente contable son aceptadas por 
   assert.equal(r.estado, 'aplicado'); assert.ok(r.integrado.score >= 60); assert.equal(r.original.score, 60);
   assert.ok(r.usadas.every((u) => u.evidencia.length && u.verificacion === 'verificada_en_fuente_oficial'));
   const ibex = puente.aplicarContable({ base: { verdict: 'Neutral', score: 60, confidence: 0.8 }, lectura: puente.leerSenales('SYN.MC', { ahora: AHORA, dir: path.join(dir, 'integracion') }), p, decidir: () => 'Neutral', ahora: AHORA });
-  assert.equal(ibex.estado, 'no_apto'); assert.equal(ibex.integrado.score, 60); assert.equal(ibex.ajuste.puntos, 0);
+  assert.equal(puente.leerSenales('SYN.MC', { ahora: AHORA, dir: path.join(dir, 'integracion') }).doc, undefined); // el IBEX 35 ya no genera señales
+  assert.equal(ibex.estado, 'sin_informe'); assert.equal(ibex.integrado.score, 60); assert.equal(ibex.ajuste.puntos, 0);
   assert.equal(puente.razonesContables(ibex).length, 0);
 });
 

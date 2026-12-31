@@ -8,6 +8,7 @@ import { generarShadow, leerShadow, listarShadow } from './shadow/ejecutar.js';
 import { validarShadow, textoShadow } from './shadow/shadow.js';
 import { generarSenales, listarSenales, leerSenales } from './integracion/ejecutar.js';
 import { validarSenales } from './integracion/senales.js';
+import { construirRegistro, validarRegistro, escribirRegistro, purgarExcluidos, aMarkdown as coberturaMd } from './src/cobertura.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { narrar } from './src/narrador/index.js';
@@ -75,6 +76,15 @@ async function main() {
     if (faltanInfra.length) console.log(`::warning title=sin informe (infraestructura)::No hay informe de ${faltanInfra.join(', ')}: fallo de descarga, no de datos`);
     // salida 1 = errores de datos que bloquean la publicación; 2 = fallo de infraestructura (faltan informes), no concluyente; 0 = sin bloqueantes
     process.exitCode = r.bloqueantes.length ? 1 : faltanInfra.length ? 2 : 0;
+  } else if (cmd === 'cobertura-registro') {
+    // node contable/cli.js cobertura-registro [--dir=]  → purga el IBEX 35 y escribe <dir>/cobertura/registro.json e INFORME.md (solo lee los datos contables)
+    const purgados = purgarExcluidos(dir);
+    const reg = construirRegistro({ dir }); escribirRegistro(reg, dir);
+    if (opt.md) console.log(coberturaMd(reg)); else console.log(JSON.stringify({ purgadosIBEX: purgados, ...reg.resumen }, null, 1));
+  } else if (cmd === 'validar-cobertura') {
+    const f = path.join(dir, 'cobertura', 'registro.json'); const reg = leerJson(f);
+    if (!reg) { console.log('No existe el registro de cobertura: ejecute cobertura-registro'); process.exitCode = 2; }
+    else { const e = validarRegistro(reg); e.slice(0, 40).forEach((x) => console.log(' ✗', x)); console.log(e.length ? `${e.length} error(es) de cobertura` : `registro de cobertura correcto (${reg.entradas.length} entradas)`); process.exitCode = e.length ? 1 : 0; }
   } else { console.log('Uso: node contable/cli.js <actualizar|recalcular|informe SIM|narrar SIM|cobertura|validar|validar-real|shadow|validar-shadow|shadow-comparar SIM|senales|validar-senales|senales-ver SIM> [--dir= --estado= --forzar --max=N --minutos=N --narrar]'); process.exitCode = cmd ? 2 : 0; }
 }
 async function narrarTodos(max) {

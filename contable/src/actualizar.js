@@ -3,7 +3,8 @@
 //  - Presupuesto de tiempo y aislamiento de errores por valor: un fallo no detiene el resto.
 //  - No duplica descargas: reutiliza la caché de cuentas de Yahoo del repositorio (data/fundamentals.json → statements) y pide solo lo que falta.
 import path from 'node:path';
-import { cargarUniverso } from './universo.js';
+import { cargarUniverso, clasificar } from './universo.js';
+import { purgarExcluidos } from './cobertura.js';
 import { leerJson, leerCrudos, guardarCrudos, guardarInforme, escribirIndice, escribirSiCambia, DIR_POR_DEFECTO } from './almacen.js';
 import { construirInforme, validarInforme } from './informe.js';
 import { mapaTickerCik, descargarCompanyFacts, normalizarCompanyFacts } from './fuentes/sec.js';
@@ -35,13 +36,17 @@ export async function actualizar({
   dir = DIR_POR_DEFECTO, dirEstado = process.env.CONTABLE_ESTADO || null, simbolos = null, presupuestoMs = 20 * 60e3, maxEmpresas = Infinity,
   forzar = false, ahora = Date.now(), fetchFn = fetch, log = () => {}, universo = cargarUniverso(),
 } = {}) {
+  let purgadosExcluidos = 0;
   const estado = leerEstadoBursatil(dirEstado);
-  const lista = simbolos ? universo.filter((u) => simbolos.includes(u.simbolo)) : universo;
+  // el IBEX 35 (y cualquier valor excluido) NUNCA se descarga ni se calcula, aunque llegue por un universo inyectado o por --simbolos
+  const elegibles = universo.filter((u) => clasificar({ simbolo: u.simbolo, mercado: u.mercado }).clase === 'elegible');
+  const lista = simbolos ? elegibles.filter((u) => simbolos.includes(u.simbolo)) : elegibles;
+  purgadosExcluidos = purgarExcluidos(dir); // lo que quedara del IBEX 35 de ejecuciones anteriores se elimina antes de validar o publicar nada
   const edades = new Map();
   for (const u of lista) { const c = leerCrudos(u.simbolo, dir); if (c?.actualizadoEn) edades.set(u.simbolo, Date.parse(c.actualizadoEn)); }
   const orden = ordenarPrioridad(lista, estado, edades);
   const inicio = Date.now();
-  const res = { procesadas: 0, omitidas: 0, errores: [], sinTiempo: 0, informes: 0 };
+  const res = { procesadas: 0, omitidas: 0, errores: [], sinTiempo: 0, informes: 0, purgadosExcluidos: purgadosExcluidos };
   let ciks = null;
   const cubiertoPorCache = conceptosEnCacheRepo();
   // los conceptos bancarios solo se piden para el perfil financiero (no alargan la petición del resto)
@@ -64,7 +69,9 @@ export async function actualizar({
           if (!cik) throw new Error('sin CIK en la SEC');
           const j = await descargarCompanyFacts(cik, { fetchFn });
           if (j) {
-            crudos.sec = normalizarCompanyFacts(j, { obtenido: new Date(ahora).toISOString().slice(0, 10) });
+            const n = normalizarCompanyFacts(j, { obtenido: new Date(ahora).toISOString().slice(0, 10) });
+            if (!n) throw new Error('companyfacts sin datos normalizables');
+            crudos.sec = n;
             // solo si la identidad del balance no cuadra y falta el patrimonio temporal: se busca en la instancia XBRL del filing (hechos con dimensión)
             try { const notas = await enriquecerPatrimonioTemporal(crudos.sec, cik, { fetchFn }); if (notas.length) crudos.sec.notasBalance = notas; }
             catch (e) { crudos.sec.notasBalance = [`patrimonio temporal dimensional no consultado (${e.message})`]; }
@@ -73,9 +80,12 @@ export async function actualizar({
       }
       if (forzar || caduca('yahoo')) {
         let y = normalizarCacheRepo(estado.cacheCuentas[u.simbolo]);
+        // una caché del repositorio más antigua que el TTL no se reutiliza: arrastraría su fecha antigua al informe (caducaría en días) y se pediría todo de nuevo
+        const cacheVieja = y && ahora - Date.parse(estado.cacheCuentas[u.simbolo]?.fetchedAt ?? 0) > TTL.yahoo;
+        if (cacheVieja) y = null;
         try {
           // con caché del repositorio: solo se piden los conceptos que no trae; sin ella: se piden todos
-          const extra = await descargarYahoo(u.simbolo, { conceptos: y ? faltanDe(u) : paraPerfil(u), fetchFn });
+          const extra = await descargarYahoo(u.simbolo, { conceptos: y && !cacheVieja ? faltanDe(u) : paraPerfil(u), fetchFn });
           y = unirYahoo(y, extra);
         } catch (e) { errores.push(y ? `Yahoo (complemento): ${e.message}` : `Yahoo: ${e.message}`); }
         if (y) crudos.yahoo = y;
@@ -100,7 +110,7 @@ export async function actualizar({
 // Recalcula todos los informes desde los crudos guardados, sin red
 export function recalcular({ dir = DIR_POR_DEFECTO, ahora = Date.now(), universo = cargarUniverso() } = {}) {
   let n = 0; const fallos = [];
-  for (const u of universo) {
+  for (const u of universo.filter((x) => clasificar({ simbolo: x.simbolo, mercado: x.mercado }).clase === 'elegible')) {
     const c = leerCrudos(u.simbolo, dir); if (!c) continue;
     try { const inf = construirInforme(c, u, { ahora }); const v = validarInforme(inf); if (!v.ok) throw new Error(v.errores[0]); guardarInforme(inf, dir); n++; }
     catch (e) { fallos.push({ simbolo: u.simbolo, error: e.message }); }
