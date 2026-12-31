@@ -81,7 +81,7 @@ export async function actualizar({
       if (forzar || caduca('yahoo')) {
         let y = normalizarCacheRepo(estado.cacheCuentas[u.simbolo]);
         // una caché del repositorio más antigua que el TTL no se reutiliza: arrastraría su fecha antigua al informe (caducaría en días) y se pediría todo de nuevo
-        const cacheVieja = y && ahora - Date.parse(estado.cacheCuentas[u.simbolo]?.fetchedAt ?? 0) > TTL.yahoo;
+        const cacheVieja = Boolean(y) && new Date(estado.cacheCuentas[u.simbolo]?.fetchedAt ?? 0).getTime() < ahora - TTL.yahoo;
         if (cacheVieja) y = null;
         try {
           // con caché del repositorio: solo se piden los conceptos que no trae; sin ella: se piden todos
