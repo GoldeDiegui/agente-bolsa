@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { construirInforme } from '../src/informe.js';
 import { normalizarCompanyFacts } from '../src/fuentes/sec.js';
 import { normalizarCacheRepo } from '../src/fuentes/yahoo.js';
-import { guardarInforme, leerInforme, listarInformes } from '../src/almacen.js';
+import { guardarInforme, leerInforme, leerCrudos, listarInformes } from '../src/almacen.js';
 import { generarSenales, listarSenales, leerSenales } from '../integracion/ejecutar.js';
 import { actualizar } from '../src/actualizar.js';
 import { clasificar, esExcluido, cargarUniverso, cargarUniversoCompleto, IBEX35_GUARDA } from '../src/universo.js';
@@ -143,4 +143,10 @@ test('actualizar: una caché de Yahoo del repositorio ya vencida no se reutiliza
   const pedidos = [];
   await actualizar({ dir, dirEstado: est, universo: universoSint, simbolos: ['EUR.PA'], ahora: AHORA, fetchFn: async (u) => { pedidos.push(String(u)); return { ok: false, status: 404, json: async () => ({}), text: async () => '' }; } });
   assert.ok(pedidos.length > 0, 'con caché vencida se pide de nuevo');
+  assert.equal(leerInforme('EUR.PA', dir), null, 'la caché vencida no se usa como sustituto cuando la descarga fresca falla');
+  // con una caché vigente (fetchedAt numérico, como la escribe el gestor) SÍ se reutiliza
+  fs.writeFileSync(path.join(est, 'data', 'fundamentals.json'), JSON.stringify({ statements: { 'EUR.PA': { fetchedAt: AHORA - 86400e3, currency: 'EUR', a: { '2023-12-31': { rev: 1100, ni: 90 } } } } }));
+  const dir2 = tmp();
+  await actualizar({ dir: dir2, dirEstado: est, universo: universoSint, simbolos: ['EUR.PA'], ahora: AHORA, fetchFn: async () => ({ ok: false, status: 404, json: async () => ({}), text: async () => '' }) });
+  assert.ok(leerCrudos('EUR.PA', dir2)?.yahoo, 'la caché vigente sí se reutiliza');
 });
