@@ -91,6 +91,15 @@ jobs:
           # 1 = errores de datos/cálculo (bloquean) · 2 = faltan informes por fallo de descarga (no concluyente) · 0 = sin bloqueantes (puede haber avisos y limitaciones conocidas)
           if [ "$COD" = "1" ]; then echo "::error title=errores de datos que bloquean la publicación::ver el informe de validación"; exit 1; fi
           if [ "$COD" = "2" ]; then echo "::warning title=validación no concluyente::faltan informes por fallos de descarga (infraestructura)"; fi
+      - name: Diagnóstico de descargas parciales (motivo exacto por empresa)
+        if: always()
+        env:
+          CONTABLE_DIR: ${{ runner.temp }}/contable-validacion
+        run: |
+          node -e "
+          const fs=require('fs'),d=process.env.CONTABLE_DIR+'/informes/';
+          for (const f of fs.readdirSync(d)) { const i=JSON.parse(fs.readFileSync(d+f)); const l=(i.calidadDatos.limitaciones||[]).filter(x=>/Descarga parcial/.test(x)); if (l.length) console.log('::notice title=parcial '+i.empresa.simbolo+'::'+l.join(' | ').slice(0,500)); }
+          " || true
       - name: Resumen compacto en anotaciones (legible sin descargar el artefacto)
         if: always()
         env:
