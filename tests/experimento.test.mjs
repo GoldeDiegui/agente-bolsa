@@ -40,5 +40,6 @@ test('un cambio de código después de la congelación marca el experimento como
 });
 test('la calibración se congela solo después del día de congelación', () => {
   assert.equal(E.isFrozen(Date.parse('2026-12-15')), false);
-  assert.equal(E.isFrozen(Date.parse('2027-01-02')), true);
+  assert.equal(E.isFrozen(Date.parse('2027-01-03T23:00:00Z')), false); // congelación movida al 3-ene (permanencia de las órdenes iniciales)
+  assert.equal(E.isFrozen(Date.parse('2027-01-04T00:00:00Z')), true);
 });

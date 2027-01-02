@@ -3,7 +3,7 @@
 // y con gestión de riesgo (stop-loss, toma de beneficios, límite de concentración).
 import { UNIVERSE, getAllQuotes, getQuote, getHistory, isValid } from './market.js';
 import { costsFor } from './costs.js';
-import { placeOrder, getJournalRaw, getSummary, getRisk, getOrders, addLimitOrder, cancelLimitOrder, getPending, canTrade, eventsFresh } from './portfolio.js';
+import { placeOrder, getJournalRaw, getSummary, getRisk, getOrders, addLimitOrder, cancelLimitOrder, getPending, canTrade, eventsFresh, lockedUntil } from './portfolio.js';
 import { openMarkets, ENFORCE } from './hours.js';
 import { analyze, analysisText, rank, analysisCoverage, thesisLine, worstLine } from './analysis.js';
 import { fundamentalsStats, hasFinnhub } from './fundamentals.js';
@@ -112,6 +112,7 @@ export function autonomousReview() {
   let suspectSkips = [];
   let closedSkips = 0; // decisiones que habría tomado pero el mercado de ese valor está cerrado
   const tryOrder = (o, label) => {
+    if (o.side === 'sell' && lockedUntil(o.symbol)) return false; // permanencia mínima de las órdenes iniciales
     if (!canTrade(o.symbol)) { closedSkips++; return false; }
     const r = placeOrder({ ...o, by: BY });
     if (r.ok) actions.push(label);
@@ -226,7 +227,7 @@ export function autonomousReview() {
   if (ready && noRoom && rotationsToday() >= MAX_ROTATIONS_PER_DAY()) rotationNote = ` Límite de ${MAX_ROTATIONS_PER_DAY()} rotaciones en 24 h alcanzado.`;
   if (ready && noRoom && rotationsToday() < MAX_ROTATIONS_PER_DAY()) {
     const weak = s1.positions
-      .filter((p) => !sold.has(p.symbol) && canTrade(p.symbol) && Date.now() - lastBuyAt(p.symbol) >= MIN_HOLD_MS() && Date.now() - lastRotationBuyAt(p.symbol) >= ROTATION_MIN_HOLD_MS())
+      .filter((p) => !sold.has(p.symbol) && !lockedUntil(p.symbol) && canTrade(p.symbol) && Date.now() - lastBuyAt(p.symbol) >= MIN_HOLD_MS() && Date.now() - lastRotationBuyAt(p.symbol) >= ROTATION_MIN_HOLD_MS())
       .map((p) => ({ p, a: analyze(p.symbol) }))
       .filter(({ a }) => a && a.score != null && a.confidence >= MIN_CONFIDENCE())
       .sort((x, y) => x.a.score - y.a.score);

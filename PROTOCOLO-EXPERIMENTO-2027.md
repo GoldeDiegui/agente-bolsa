@@ -9,6 +9,9 @@ Objetivo: comprobar la fiabilidad del agente operando un año completo con el si
 - **Todo 2027**: el agente opera solo. Se mira, no se toca.
 - **Evaluación**: a partir de 120 sesiones aparece un veredicto en la tarjeta «Experimento»; la conclusión seria llega con el año completo.
 
+## Cambio anterior al inicio (2-ene-2027, decidido por el usuario)
+Antes de la primera operación del experimento se añadió una regla de partida: **las órdenes iniciales (NVDA, GOOGL y REP.MC, 5 % cada una) no se pueden vender durante 30 días naturales desde su compra**, en todas las carteras y tampoco por stop-loss. Por este cambio de código la fecha de congelación pasa del 31-dic-2026 al **3-ene-2027**. Los criterios de éxito no cambian. A partir del 3-ene rige la congelación.
+
 ## Qué cuenta como cambio (y contamina el experimento)
 Cualquier cambio en los ficheros anteriores o en la calibración vigente. La web lo registra con fecha y fichero y marca el experimento como contaminado. Un fallo grave que obligue a corregir código se arregla, pero se anota: el experimento se reinicia o se interpreta por tramos (antes/después).
 La calibración mensual de 2027 se calcula pero **no se aplica**: queda como «candidata» (`calibracion-candidata.json`) para decidir con calma en 2028.
