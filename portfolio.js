@@ -128,6 +128,8 @@ export function placeOrder({ symbol, side, shares, reason = '', by = 'usuario', 
   if (!isValid(symbol) || symbol === 'SPY') return { ok: false, error: `Símbolo no operable: ${symbol}` };
   if (!['buy', 'sell'].includes(side)) return { ok: false, error: 'side debe ser buy o sell' };
   if (!(shares > 0)) return { ok: false, error: 'La cantidad debe ser un entero positivo' };
+  const lock = side === 'sell' ? lockedUntil(symbol) : null;
+  if (lock) return { ok: false, error: `${symbol} es una orden inicial del reinicio: no se puede vender hasta el ${new Date(lock).toISOString().slice(0, 10)}` };
 
   const q = getQuote(symbol);
   const price = q?.price;
@@ -350,6 +352,8 @@ export const getDailyEquity = () => state.dailyEquity;
 export const getStartTime = () => state.startT;
 // Marcas persistentes de la cartera activa (p. ej. qué órdenes iniciales de un reinicio ya se ejecutaron)
 export const getFlags = () => (state.flags ??= {});
+// Permanencia mínima de las órdenes iniciales de un reinicio: mientras dure, ese valor no se puede vender (ni por stop-loss, rotación, recorte u orden manual)
+export const lockedUntil = (symbol, now = Date.now()) => { const t = state.flags?.locks?.[symbol]; return t > now ? t : null; };
 export const saveFlags = () => saveSoon();
 export const getInitialCash = () => INITIAL_CASH;
 export const getOrdersChrono = () => state.orders;       // de la más antigua a la más reciente

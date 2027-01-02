@@ -10,6 +10,7 @@ import { tradeStatus } from './hours.js';
 
 export const INITIAL_ORDERS_FILE = path.join(path.dirname(MAIN_STATE_FILE), 'ordenes-iniciales.json');
 const EXPIRE_MS = 7 * 86400e3;
+export const PERMANENCIA_MS = 30 * 86400e3; // permanencia mínima de cada orden inicial: días naturales desde su compra
 
 // «AAPL 10; SAN.MC 5%; MSFT 2,5 %» → [{symbol, shares} | {symbol, pct}]. Lanza un error con la línea defectuosa.
 export function parseOrders(text) {
@@ -56,6 +57,7 @@ export function applyInitialOrders(now = Date.now()) {
     const shares = o.shares ?? Math.floor(((o.pct / 100) * getInitialCash()) / q.price);
     if (!(shares >= 1)) { msgs.push(`${o.symbol}: ${o.pct} % del capital no alcanza para una acción`); done.add(i); return; }
     const r = placeOrder({ symbol: o.symbol, side: 'buy', shares, reason: `Manual: orden inicial del reinicio (${o.pct != null ? o.pct + ' % del capital' : shares + ' acciones'})`, by: 'usuario' });
+    if (r.ok) (f.locks ??= {})[o.symbol] = now + PERMANENCIA_MS;
     done.add(i); // un error de la orden (efectivo, liquidez…) es definitivo; los transitorios ya se filtraron arriba
     msgs.push(r.ok ? `${o.symbol}: comprada (${shares})` : `${o.symbol}: rechazada (${r.error})`);
   });
